@@ -407,8 +407,8 @@ try {
       'посетитель из Германии автоматически получает EUR',
     );
     check(
-      (await page.locator('.product-card__price').first().textContent())?.includes('€'),
-      'цены каталога конвертируются в евро',
+      /,99(?:\s|€)/.test((await page.locator('.product-card__price').first().textContent()) ?? ''),
+      'цены каталога конвертируются в евро с окончанием ,99',
     );
 
     await page.locator('[data-testid="currency-select"]').selectOption('PLN');
@@ -416,8 +416,8 @@ try {
       () => JSON.parse(localStorage.getItem('steal_this_currency_v1') ?? '{}').source === 'manual',
     );
     check(
-      (await page.locator('.product-card__price').first().textContent())?.includes('zł'),
-      'ручной выбор PLN меняет отображение цен',
+      /,99(?:\s|zł)/.test((await page.locator('.product-card__price').first().textContent()) ?? ''),
+      'ручной выбор PLN меняет отображение цен на сумму с окончанием ,99',
     );
 
     visitorCountry = 'US';

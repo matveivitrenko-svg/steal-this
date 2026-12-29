@@ -7,6 +7,7 @@ import {
   currencyForCountry,
   formatCurrency,
   isValidRateMap,
+  roundDisplayPriceTo99,
 } from '../shared/currency.js';
 import { createExchangeRateService } from '../server/currency.js';
 import { createCountryResolver } from '../server/geo.js';
@@ -70,6 +71,19 @@ test('currency formatting uses ISO minor units and conversion stays separate fro
   assert.doesNotMatch(formatCurrency(1500.4, 'JPY'), /[.,]\d/);
   assert.equal(isValidRateMap(rates), true);
   assert.equal(isValidRateMap({ USD: 1, EUR: 0 }), false);
+});
+
+test('converted display prices end in .99 while zero and USD formatting stay unchanged', () => {
+  assert.equal(roundDisplayPriceTo99(29.43), 29.99);
+  assert.equal(roundDisplayPriceTo99(30.12), 30.99);
+  assert.equal(roundDisplayPriceTo99(0), 0);
+  assert.equal(roundDisplayPriceTo99(-1), 0);
+  assert.equal(roundDisplayPriceTo99(Number.NaN), 0);
+
+  assert.equal(formatCurrency(roundDisplayPriceTo99(29.43), 'EUR', { fractionDigits: 2 }), '29,99\u00a0€');
+  assert.equal(formatCurrency(roundDisplayPriceTo99(30.12), 'JPY', { fractionDigits: 2 }), '30,99\u00a0¥');
+  assert.equal(formatCurrency(0, 'JPY'), '0\u00a0¥');
+  assert.equal(formatCurrency(29.43, 'USD'), '29\u00a0$');
 });
 
 test('server exchange-rate cache reuses fresh rates and retains last successful rates on outage', async () => {

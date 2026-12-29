@@ -14,6 +14,7 @@ import {
   formatCurrency,
   isCurrencyCode,
   isValidRateMap,
+  roundDisplayPriceTo99,
   type CurrencyCode,
 } from '../../shared/currency.js';
 
@@ -187,7 +188,9 @@ export function CurrencyProvider({ children }: { children: ReactNode }) {
   const formatUsdPrice = useCallback((usdAmount: number) => formatCurrency(usdAmount, 'USD'), []);
   const formatPrice = useCallback((usdAmount: number) => {
     const converted = convertUsdAmount(usdAmount, currency, cachedRates.rates);
-    return converted === null ? formatCurrency(usdAmount, 'USD') : formatCurrency(converted, currency);
+    if (converted === null) return formatCurrency(usdAmount, 'USD');
+    if (currency === 'USD' || converted <= 0) return formatCurrency(converted, currency);
+    return formatCurrency(roundDisplayPriceTo99(converted), currency, { fractionDigits: 2 });
   }, [currency, cachedRates.rates]);
 
   const value = useMemo<CurrencyContextValue>(

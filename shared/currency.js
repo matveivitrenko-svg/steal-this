@@ -91,14 +91,17 @@ export function currencyForCountry(countryCode) {
   return COUNTRY_CURRENCY[countryCode.trim().toUpperCase()] ?? 'EUR';
 }
 
-export function formatCurrency(amount, currencyCode = 'USD') {
+export function formatCurrency(amount, currencyCode = 'USD', { fractionDigits } = {}) {
   const currency = isCurrencyCode(currencyCode) ? currencyCode : 'USD';
   const safeAmount = Number.isFinite(amount) ? amount : 0;
   const options = {
     style: 'currency',
     currency,
   };
-  if (currency === 'USD') {
+  if (Number.isInteger(fractionDigits) && fractionDigits >= 0 && fractionDigits <= 20) {
+    options.minimumFractionDigits = fractionDigits;
+    options.maximumFractionDigits = fractionDigits;
+  } else if (currency === 'USD') {
     // Product prices and checkout amounts are stored as whole USD amounts.
     options.minimumFractionDigits = 0;
     options.maximumFractionDigits = 0;
@@ -108,6 +111,11 @@ export function formatCurrency(amount, currencyCode = 'USD') {
   })
     .format(safeAmount)
     .replace(/\s/g, '\u00a0');
+}
+
+export function roundDisplayPriceTo99(amount) {
+  if (!Number.isFinite(amount) || amount <= 0) return 0;
+  return Math.floor(amount) + 0.99;
 }
 
 export function convertUsdAmount(amount, currencyCode, rates) {

@@ -28,11 +28,20 @@ export interface CurrencyOption {
   label: string;
 }
 
+export interface CurrencyFormatOptions {
+  fractionDigits?: number;
+}
+
 export const COUNTRY_CURRENCY: Readonly<Record<string, CurrencyCode>>;
 export const CURRENCY_OPTIONS: readonly CurrencyOption[];
 export function isCurrencyCode(value: unknown): value is CurrencyCode;
 export function currencyForCountry(countryCode: unknown): CurrencyCode;
-export function formatCurrency(amount: number, currencyCode?: CurrencyCode): string;
+export function formatCurrency(
+  amount: number,
+  currencyCode?: CurrencyCode,
+  options?: CurrencyFormatOptions,
+): string;
+export function roundDisplayPriceTo99(amount: number): number;
 export function convertUsdAmount(
   amount: number,
   currencyCode: CurrencyCode,
