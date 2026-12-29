@@ -11,7 +11,7 @@ const DAY = 24 * 60 * 60 * 1000;
 
 const CATEGORIES = ['Кроссовки', 'Одежда', 'Аксессуары'];
 
-const PRODUCTS = [
+export const PRODUCTS = [
   {
     slug: 'nike-air-force-1-07-white',
     name: "Nike Air Force 1 '07 White",
