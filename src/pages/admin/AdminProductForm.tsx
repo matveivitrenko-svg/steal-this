@@ -10,6 +10,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   AlertCircle,
   ArrowLeft,
+  Check,
   ChevronLeft,
   ChevronRight,
   ImagePlus,
@@ -26,12 +27,7 @@ import { useToast } from '../../context/ToastContext';
 import { usePageTitle } from '../../hooks/usePageTitle';
 import { api, ApiError } from '../../lib/api';
 import { cx, formatPrice } from '../../lib/format';
-import {
-  normalizeStockStatus,
-  productStockStatus,
-  STOCK_LABELS,
-  STOCK_OPTIONS,
-} from '../../lib/stock';
+import { productStockStatus, STOCK_OPTIONS } from '../../lib/stock';
 import type { Product, StockStatus } from '../../types';
 
 const STOCK_DESCRIPTIONS: Record<StockStatus, string> = {
@@ -642,26 +638,42 @@ export default function AdminProductForm() {
                   <div className="toggle-row toggle-row--stock">
                     <div>
                       <b>Наличие</b>
-                      <span>{STOCK_DESCRIPTIONS[stockStatus]}</span>
+                      <span id={inputId('stock-desc')}>{STOCK_DESCRIPTIONS[stockStatus]}</span>
                     </div>
-                    <label className="stock-select stock-select--form">
-                      <span className="sr-only">Статус наличия товара</span>
-                      <select
-                        id={inputId('stock')}
-                        value={stockStatus}
-                        onChange={(event) => {
-                          const next = normalizeStockStatus(event.target.value);
-                          if (next) setStockStatus(next);
-                        }}
-                        aria-label="Статус наличия товара"
-                      >
-                        {STOCK_OPTIONS.map((option) => (
-                          <option key={option.value} value={option.value}>
-                            {STOCK_LABELS[option.value]}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
+                    <fieldset className="stock-choice" aria-describedby={inputId('stock-desc')}>
+                      <legend className="sr-only">Статус наличия товара</legend>
+                      {STOCK_OPTIONS.map((option) => {
+                        const active = stockStatus === option.value;
+                        return (
+                          <label
+                            key={option.value}
+                            className={cx(
+                              'stock-choice__option',
+                              `stock-choice__option--${option.value}`,
+                              active && 'is-active',
+                            )}
+                          >
+                            <input
+                              type="radio"
+                              name="stockStatus"
+                              value={option.value}
+                              checked={active}
+                              onChange={() => setStockStatus(option.value)}
+                            />
+                            <span className="stock-choice__dot" aria-hidden="true" />
+                            <span className="stock-choice__label">{option.label}</span>
+                            {active && (
+                              <Check
+                                className="stock-choice__check"
+                                size={14}
+                                strokeWidth={3}
+                                aria-hidden="true"
+                              />
+                            )}
+                          </label>
+                        );
+                      })}
+                    </fieldset>
                   </div>
                   <div className="toggle-row">
                     <div>

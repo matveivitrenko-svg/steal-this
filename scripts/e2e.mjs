@@ -892,7 +892,31 @@ try {
     await page.locator('#product-description').fill('Тестовое описание товара, созданного в E2E-проверке.');
     await page.locator('#product-colors').fill('Красный, Синий');
     await page.locator('#product-sizes').fill('S, M, L');
-    check(await page.locator('#product-stock').inputValue() === 'in_stock', 'новый товар по умолчанию отмечен «В наличии»');
+    const stockLabels = (await page.locator('.stock-choice__option').allInnerTexts()).map((text) =>
+      text.replace(/\s+/g, ' ').trim(),
+    );
+    check(
+      stockLabels.join('|') === 'В наличии|Под заказ|Нет в наличии',
+      'в форме создания товара показаны все три статуса наличия',
+    );
+    check(
+      await page.locator('input[name="stockStatus"][value="in_stock"]').isChecked(),
+      'новый товар по умолчанию отмечен «В наличии»',
+    );
+    await page.locator('.stock-choice__option--on_order').click();
+    check(
+      await page.locator('input[name="stockStatus"][value="on_order"]').isChecked(),
+      'при создании товара можно выбрать статус «Под заказ»',
+    );
+    check(
+      normalize(await page.locator('#product-stock-desc').innerText()).includes('1–14 дней'),
+      'для статуса «Под заказ» показывается пояснение о сроке 1–14 дней',
+    );
+    await page.locator('.stock-choice__option--in_stock').click();
+    check(
+      await page.locator('input[name="stockStatus"][value="in_stock"]').isChecked(),
+      'в форме создания можно вернуть статус «В наличии»',
+    );
     await page.getByRole('switch', { name: 'Популярный товар' }).click();
     check(await page.getByRole('switch', { name: 'Популярный товар' }).getAttribute('aria-checked') === 'true', 'переключатель «Популярное» включается');
 
@@ -1417,9 +1441,22 @@ try {
         viewport: window.innerWidth,
         barColumns: getComputedStyle(bar).gridTemplateColumns.split(' ').length,
         tiles: document.querySelectorAll('[data-testid="media-tile"]').length,
+        stockOptions: document.querySelectorAll('input[name="stockStatus"]').length,
+        stockStacked: (() => {
+          const options = Array.from(document.querySelectorAll('.stock-choice__option'));
+          return (
+            options.length === 3 &&
+            options[1].getBoundingClientRect().top > options[0].getBoundingClientRect().top &&
+            options[2].getBoundingClientRect().top > options[1].getBoundingClientRect().top
+          );
+        })(),
       };
     });
     check(formMetrics.tiles === 9, 'мобильная форма редактирования показывает все 9 фото');
+    check(
+      formMetrics.stockOptions === 3 && formMetrics.stockStacked,
+      'мобильная форма показывает все три статуса наличия отдельными кнопками',
+    );
     check(formMetrics.titleHeight < 50 && formMetrics.titleRight <= formMetrics.viewport, 'заголовок формы помещается в одну строку');
     check(formMetrics.barColumns === 4, 'все 4 кнопки управления фото помещаются в ряд на мобильном');
     await assertNoOverflow(page, 'админка: редактирование mobile');
