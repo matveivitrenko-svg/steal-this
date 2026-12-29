@@ -101,7 +101,10 @@ function validateOrderRequest(raw, cfg) {
   const deliveryMethod = customer.deliveryMethod === 'courier' ? 'courier' : null;
   if (!deliveryMethod) fields.deliveryMethod = 'Выберите способ доставки.';
 
-  const paymentMethod = customer.paymentMethod === 'instant' ? 'instant' : null;
+  const paymentMethod =
+    customer.paymentMethod === 'crypto' || customer.paymentMethod === 'card'
+      ? customer.paymentMethod
+      : null;
   if (!paymentMethod) fields.paymentMethod = 'Выберите способ оплаты.';
 
   const city = String(customer.city ?? '').trim();
@@ -357,7 +360,16 @@ export function createApp({ db, config: cfg }) {
     }
 
     res.status(201).json({
-      order: { id: orderId, number, subtotal, shipping, total, status: 'new', createdAt: nowIso },
+      order: {
+        id: orderId,
+        number,
+        paymentMethod: customer.paymentMethod,
+        subtotal,
+        shipping,
+        total,
+        status: 'new',
+        createdAt: nowIso,
+      },
     });
   });
 

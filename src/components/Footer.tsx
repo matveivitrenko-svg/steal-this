@@ -1,5 +1,10 @@
 import { Link } from 'react-router-dom';
-import { ArrowUpRight, Globe, Mail } from 'lucide-react';
+import { ArrowUpRight, Globe, Mail, Send } from 'lucide-react';
+import {
+  SUPPORT_EMAIL,
+  TELEGRAM_CHANNEL_LABEL,
+  TELEGRAM_CHANNEL_URL,
+} from '../lib/contacts';
 import { Logo } from './Logo';
 
 const SERVICES = [
@@ -10,13 +15,13 @@ const SERVICES = [
   },
   {
     n: '02',
-    title: 'Доставка по СНГ — 14 дней',
-    text: 'Отправляем заказы во все страны СНГ. Бесплатно при заказе от 100 $.',
+    title: 'Доставка по СНГ — 1–14 дней',
+    text: 'Отправляем заказы во все страны СНГ. Доставка занимает от 1 до 14 дней. Бесплатно при заказе от 100 $.',
   },
   {
     n: '03',
-    title: '31 день на возврат и обмен',
-    text: 'Не подошёл размер или фасон? Вернём деньги или обменяем вещь в течение 31 дня после покупки.',
+    title: '1 месяц на возврат и обмен',
+    text: 'Не подошёл размер или фасон? Вернём деньги или обменяем вещь в течение 1 месяца после покупки.',
   },
 ];
 
@@ -45,10 +50,21 @@ export function Footer() {
           <p className="footer__tagline">
             Отбираем вещи, которые хочется присвоить. Оригинал и реплики с доставкой по всему СНГ.
           </p>
-          <a href="mailto:hello@stealthis.store" className="footer__email">
-            <Mail size={17} aria-hidden="true" />
-            hello@stealthis.store
-          </a>
+          <div className="footer__links">
+            <a href={`mailto:${SUPPORT_EMAIL}`} className="footer__email">
+              <Mail size={17} aria-hidden="true" />
+              {SUPPORT_EMAIL}
+            </a>
+            <a
+              href={TELEGRAM_CHANNEL_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="footer__email"
+            >
+              <Send size={17} aria-hidden="true" />
+              Telegram-канал {TELEGRAM_CHANNEL_LABEL}
+            </a>
+          </div>
         </div>
 
         <div className="footer__col">
@@ -62,9 +78,9 @@ export function Footer() {
         <div className="footer__col">
           <h4>Покупателям</h4>
           <Link to="/privacy">Политика конфиденциальности</Link>
-          <span>Доставка по СНГ — 14 дней</span>
+          <span>Доставка по СНГ — 1–14 дней</span>
           <span>Бесплатно от 100 $</span>
-          <span>Возврат и обмен — 31 день</span>
+          <span>Возврат и обмен — 1 месяц</span>
         </div>
 
         <div className="footer__col">
@@ -74,7 +90,16 @@ export function Footer() {
             Работаем по всему СНГ
           </span>
           <span>Поддержка ежедневно, 10:00–22:00</span>
-          <a href="mailto:hello@stealthis.store">Написать нам</a>
+          <a
+            href={TELEGRAM_CHANNEL_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="footer__with-icon"
+          >
+            <Send size={16} aria-hidden="true" />
+            Telegram-канал {TELEGRAM_CHANNEL_LABEL}
+          </a>
+          <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>
         </div>
       </div>
 

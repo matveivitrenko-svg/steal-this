@@ -38,11 +38,13 @@ const STATUS_LABEL: Record<OrderStatus, string> = {
   cancelled: 'Отменён',
 };
 
-const PAYMENT_LABEL = {
+const PAYMENT_LABEL: Record<Order['paymentMethod'], string> = {
+  crypto: 'Крипта',
+  card: 'Карта, рассрочка или подарочная карта',
   instant: 'Оплата сразу',
   cash: 'При получении',
   transfer: 'Переводом',
-} as const;
+};
 
 function OrderCard({
   order,
@@ -116,7 +118,7 @@ function OrderCard({
               <Truck size={15} aria-hidden="true" />
               Доставка
             </h3>
-            <p className="order-delivery__method">По СНГ · 14 дней</p>
+            <p className="order-delivery__method">По СНГ · 1–14 дней</p>
             <p className="order-delivery__address">
               <MapPin size={14} aria-hidden="true" />
               <span>

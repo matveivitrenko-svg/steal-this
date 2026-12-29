@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { Menu, Search, ShoppingBag } from 'lucide-react';
+import { Menu, Search, Send, ShoppingBag } from 'lucide-react';
 import { useCart } from '../context/CartContext';
+import { TELEGRAM_CHANNEL_LABEL, TELEGRAM_CHANNEL_URL } from '../lib/contacts';
 import { cx } from '../lib/format';
 import { Logo } from './Logo';
 import { MobileMenu } from './MobileMenu';
@@ -42,11 +43,19 @@ export function Header() {
     <>
       <div className="announce" aria-label="Информация о доставке">
         <div className="container announce__inner">
-          <span className="announce__side">Оригинал и реплики</span>
+          <span className="announce__side">Оригинал и реплики · Доставка 1–14 дней</span>
           <span className="announce__center">
             Бесплатная доставка по СНГ при заказе от 100 $
           </span>
-          <span className="announce__side announce__side--right">Доставка по СНГ — 14 дней</span>
+          <a
+            className="announce__side announce__side--right announce__link"
+            href={TELEGRAM_CHANNEL_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <Send size={13} aria-hidden="true" />
+            Telegram-канал {TELEGRAM_CHANNEL_LABEL}
+          </a>
         </div>
       </div>
 
@@ -67,6 +76,15 @@ export function Header() {
           </nav>
 
           <div className="header__actions">
+            <a
+              href={TELEGRAM_CHANNEL_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="icon-button header__action header__tg"
+              aria-label={`Telegram-канал STEAL this (${TELEGRAM_CHANNEL_LABEL})`}
+            >
+              <Send size={20} strokeWidth={1.8} aria-hidden="true" />
+            </a>
             <button
               type="button"
               className="icon-button header__action"

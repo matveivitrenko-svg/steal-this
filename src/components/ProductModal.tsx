@@ -479,15 +479,15 @@ export function ProductModal() {
                 <li>
                   <Truck size={20} aria-hidden="true" />
                   <div>
-                    <b>Доставка по СНГ — 14 дней</b>
+                    <b>Доставка по СНГ — 1–14 дней</b>
                     <span>Бесплатно при заказе от {formatPrice(shipping.freeFrom)}</span>
                   </div>
                 </li>
                 <li>
                   <RotateCcw size={20} aria-hidden="true" />
                   <div>
-                    <b>Возврат и обмен — 31 день</b>
-                    <span>В течение 31 дня после покупки</span>
+                    <b>Возврат и обмен — 1 месяц</b>
+                    <span>В течение 1 месяца после покупки</span>
                   </div>
                 </li>
               </ul>

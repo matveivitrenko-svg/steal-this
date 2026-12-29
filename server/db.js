@@ -78,7 +78,7 @@ export function migrate(db) {
       address TEXT NOT NULL DEFAULT '',
       comment TEXT NOT NULL DEFAULT '',
       delivery_method TEXT NOT NULL CHECK (delivery_method = 'courier'),
-      payment_method TEXT NOT NULL CHECK (payment_method IN ('instant', 'cash', 'transfer')),
+      payment_method TEXT NOT NULL CHECK (payment_method IN ('crypto', 'card', 'instant', 'cash', 'transfer')),
       subtotal INTEGER NOT NULL,
       shipping INTEGER NOT NULL,
       total INTEGER NOT NULL,
@@ -111,11 +111,16 @@ export function migrate(db) {
     db.exec('ALTER TABLE order_items ADD COLUMN color TEXT');
   }
 
-  // Upgrade orders.payment_method CHECK constraint so 'instant' ("Оплата сразу") is accepted on existing DBs.
+  // Upgrade orders.payment_method CHECK constraint so 'crypto' and 'card' are accepted on existing DBs.
+  // Legacy values ('instant', 'cash', 'transfer') stay allowed so old orders are preserved.
   const ordersTable = db
     .prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'orders'")
     .get();
-  if (ordersTable && typeof ordersTable.sql === 'string' && !ordersTable.sql.includes("'instant'")) {
+  if (
+    ordersTable &&
+    typeof ordersTable.sql === 'string' &&
+    (!ordersTable.sql.includes("'crypto'") || !ordersTable.sql.includes("'card'"))
+  ) {
     db.exec('PRAGMA foreign_keys = OFF;');
     try {
       db.exec(`
@@ -130,7 +135,7 @@ export function migrate(db) {
           address TEXT NOT NULL DEFAULT '',
           comment TEXT NOT NULL DEFAULT '',
           delivery_method TEXT NOT NULL CHECK (delivery_method = 'courier'),
-          payment_method TEXT NOT NULL CHECK (payment_method IN ('instant', 'cash', 'transfer')),
+          payment_method TEXT NOT NULL CHECK (payment_method IN ('crypto', 'card', 'instant', 'cash', 'transfer')),
           subtotal INTEGER NOT NULL,
           shipping INTEGER NOT NULL,
           total INTEGER NOT NULL,

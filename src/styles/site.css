@@ -105,6 +105,25 @@
   text-align: right;
 }
 
+.announce__link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 5px;
+  flex: 1;
+  width: 100%;
+  color: var(--bone);
+  transition: color 0.2s;
+}
+
+.announce__link:hover {
+  color: var(--accent);
+}
+
+.announce__link svg {
+  flex-shrink: 0;
+}
+
 .header {
   position: sticky;
   top: 0;
@@ -189,6 +208,15 @@
 
 .header__menu-btn {
   display: none;
+}
+
+.header__tg {
+  color: var(--ink);
+  transition: color 0.2s, background-color 0.2s;
+}
+
+.header__tg:hover {
+  color: var(--accent-deep);
 }
 
 .cart-badge {
@@ -1576,11 +1604,18 @@
   line-height: 1.65;
 }
 
+.footer__links {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  margin-top: 20px;
+}
+
 .footer__email {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  margin-top: 20px;
   color: var(--bone);
   font-size: 14px;
   font-weight: 650;
@@ -2210,6 +2245,25 @@
 
 .legal-page__content p + p {
   margin-top: 10px;
+}
+
+.legal-page__contacts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 24px;
+  margin-top: 24px;
+  font-size: 15px;
+  font-weight: 650;
+}
+
+.legal-page__contacts a {
+  color: var(--accent-deep);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.legal-page__contacts a:hover {
+  color: var(--ink);
 }
 
 /* --------------------------------------------------------------------------

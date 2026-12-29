@@ -57,8 +57,9 @@ export interface CartItem {
 }
 
 export type DeliveryMethod = 'courier';
-export type PaymentMethod = 'instant';
-export type LegacyPaymentMethod = 'cash' | 'transfer';
+export type PaymentMethod = 'crypto' | 'card';
+export type LegacyPaymentMethod = 'instant' | 'cash' | 'transfer';
+export type OrderPaymentMethod = PaymentMethod | LegacyPaymentMethod;
 export type OrderStatus = 'new' | 'confirmed' | 'shipped' | 'done' | 'cancelled';
 
 export interface OrderItem {
@@ -81,7 +82,7 @@ export interface Order {
   address: string;
   comment: string;
   deliveryMethod: DeliveryMethod;
-  paymentMethod: PaymentMethod | LegacyPaymentMethod;
+  paymentMethod: OrderPaymentMethod;
   subtotal: number;
   shipping: number;
   total: number;
@@ -93,6 +94,7 @@ export interface Order {
 export interface OrderReceipt {
   id: number;
   number: string;
+  paymentMethod: PaymentMethod;
   subtotal: number;
   shipping: number;
   total: number;

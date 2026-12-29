@@ -1,9 +1,14 @@
 import { useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useLocation } from 'react-router-dom';
-import { ArrowUpRight, Clock, Mail, X } from 'lucide-react';
+import { ArrowUpRight, Clock, Mail, Send, X } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import { useDialog } from '../hooks/useDialog';
+import {
+  SUPPORT_EMAIL,
+  TELEGRAM_CHANNEL_LABEL,
+  TELEGRAM_CHANNEL_URL,
+} from '../lib/contacts';
 import { cx } from '../lib/format';
 import { Logo } from './Logo';
 
@@ -85,9 +90,13 @@ export function MobileMenu({ open, onClose }: MobileMenuProps) {
           </div>
         </div>
         <div className="mobile-menu__contacts">
-          <a href="mailto:hello@stealthis.store">
+          <a href={`mailto:${SUPPORT_EMAIL}`}>
             <Mail size={17} aria-hidden="true" />
-            hello@stealthis.store
+            {SUPPORT_EMAIL}
+          </a>
+          <a href={TELEGRAM_CHANNEL_URL} target="_blank" rel="noopener noreferrer">
+            <Send size={17} aria-hidden="true" />
+            Telegram-канал {TELEGRAM_CHANNEL_LABEL}
           </a>
           <span>
             <Clock size={17} aria-hidden="true" />

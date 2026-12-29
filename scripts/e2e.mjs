@@ -378,8 +378,27 @@ try {
     );
     const servicesText = normalize(await page.locator('.services').textContent());
     check(
-      servicesText.includes('Доставка по СНГ — 14 дней') && servicesText.includes('31 день на возврат и обмен'),
-      'блок преимуществ показывает доставку по СНГ 14 дней и возврат с обменом 31 день',
+      servicesText.includes('Доставка по СНГ — 1–14 дней') && servicesText.includes('1 месяц на возврат и обмен'),
+      'блок преимуществ показывает доставку по СНГ 1–14 дней и возврат с обменом 1 месяц',
+    );
+    check(
+      announceText.includes('Доставка 1–14 дней') &&
+        (await page.locator('.announce__link').getAttribute('href')) === 'https://t.me/steal1this' &&
+        (await page.locator('.header__tg').getAttribute('href')) === 'https://t.me/steal1this',
+      'в шапке указана доставка 1–14 дней и кликабельная ссылка на Telegram-канал @steal1this',
+    );
+    const footerText = normalize(await page.locator('.footer').innerText());
+    check(
+      footerText.includes('stealthissupport@gmail.com') &&
+        footerText.includes('@steal1this') &&
+        footerText.includes('Доставка по СНГ — 1–14 дней') &&
+        footerText.includes('Возврат и обмен — 1 месяц'),
+      'футер содержит email поддержки, Telegram-канал, доставку 1–14 дней и возврат 1 месяц',
+    );
+    check(
+      (await page.locator('.footer a[href="mailto:stealthissupport@gmail.com"]').count()) >= 1 &&
+        (await page.locator('.footer a[href="https://t.me/steal1this"]').count()) >= 1,
+      'в футере кликабельны email поддержки и ссылка на Telegram-канал',
     );
     await page.waitForFunction(() => {
       const img = document.querySelector('.hero__img');
@@ -608,12 +627,66 @@ try {
     await page.locator('.cart-drawer__submit').click();
     await page.locator('#checkout-form').waitFor();
     check(normalize(await page.locator('.cart-drawer__title').innerText()) === 'Оформление заказа', 'открывается шаг оформления заказа');
-    const paymentText = normalize(await page.locator('[data-testid="payment-instant"]').innerText());
     check(
-      paymentText.includes('Оплата сразу') && !paymentText.includes('Переводом'),
-      'доступна только оплата сразу без перевода',
+      (await page.locator('#checkout-form input[name="paymentMethod"]').count()) === 2,
+      'в оформлении два способа оплаты: крипта и карта / рассрочка / подарочная карта',
     );
-    check(await page.locator('#checkout-form [role="radio"]').count() === 0, 'нет переключателя других способов оплаты');
+    const cryptoOptionText = normalize(await page.locator('[data-testid="payment-crypto"]').innerText());
+    check(
+      cryptoOptionText.includes('Крипта') &&
+        cryptoOptionText.includes('Bep20') &&
+        cryptoOptionText.includes('TRC20') &&
+        cryptoOptionText.includes('Erc20'),
+      'оплата криптой показывает сети Bep20, TRC20 и Erc20',
+    );
+    const walletAddresses = (await page.locator('.crypto-wallet__address').allInnerTexts()).map((text) =>
+      text.trim(),
+    );
+    check(
+      walletAddresses.length === 3 &&
+        walletAddresses[0] === '0xb6426dd2bbe0d73b0709732b0e1e93674a451365' &&
+        walletAddresses[1] === 'TLVu7ZbNJJrsRxQmjF9hQhmaKBWrjbsVaw' &&
+        walletAddresses[2] === '0xb6426dd2bbe0d73b0709732b0e1e93674a451365',
+      'адреса Bep20, TRC20 и Erc20 совпадают с реквизитами',
+    );
+    check(
+      (await page.locator('.crypto-wallet__copy').count()) === 3,
+      'у каждого крипто-адреса есть кнопка копирования',
+    );
+    await page.locator('[data-testid="wallet-bep20"] .crypto-wallet__copy').click();
+    await page.waitForFunction(() =>
+      document
+        .querySelector('[data-testid="wallet-bep20"] .crypto-wallet__copy')
+        ?.textContent?.includes('Скопировано'),
+    );
+    check(true, 'кнопка копирования адреса показывает подтверждение «Скопировано»');
+
+    const cardOptionText = normalize(await page.locator('[data-testid="payment-card"]').innerText());
+    check(
+      cardOptionText.includes('Для оплаты картой, рассрочкой или подарочной картой') &&
+        cardOptionText.includes('@steal_this_east'),
+      'второй способ оплаты предлагает карту, рассрочку или подарочную карту через @steal_this_east',
+    );
+    const cardLink = page.locator('[data-testid="payment-card-link"]');
+    check(
+      (await cardLink.getAttribute('href')) === 'https://t.me/steal_this_east' &&
+        (await cardLink.getAttribute('target')) === '_blank',
+      'ссылка @steal_this_east ведёт на https://t.me/steal_this_east в новой вкладке',
+    );
+
+    await page.locator('#checkout-form input[name="paymentMethod"][value="card"]').check();
+    check(
+      (await page
+        .locator('[data-testid="payment-card"]')
+        .evaluate((el) => el.classList.contains('is-active'))) &&
+        (await page.locator('[data-testid="crypto-wallets"]').count()) === 0,
+      'выбор оплаты картой активирует второй способ и скрывает крипто-реквизиты',
+    );
+    await page.locator('#checkout-form input[name="paymentMethod"][value="crypto"]').check();
+    check(
+      await page.locator('[data-testid="crypto-wallets"]').isVisible(),
+      'выбор крипты возвращает реквизиты кошельков',
+    );
     const summary = normalize(await page.locator('.checkout-summary').innerText());
     check(summary.includes('89 $') && summary.includes('15 $') && summary.includes('104 $'), 'итог оформления: 89 + 15 = 104 $');
     check((await page.locator('#checkout-form input[autocomplete="address-level2"]').count()) === 1, 'для доставки запрашиваются город и адрес');
@@ -646,6 +719,11 @@ try {
     const numberMatch = successText.match(/ST-\d{5}/);
     orderNumber = numberMatch ? numberMatch[0] : '';
     check(orderNumber === 'ST-00001', `заказ успешно оформлен, номер ${orderNumber}`);
+    check(
+      (await page.locator('.cart-success [data-testid="crypto-wallets"]').count()) === 1 &&
+        (await page.locator('.cart-success .crypto-wallet__address').count()) === 3,
+      'после оформления заказа показаны реквизиты крипто-оплаты',
+    );
     const successSummary = normalize(await page.locator('.cart-success__summary').innerText());
     check(
       successSummary.includes('89 $') && successSummary.includes('15 $') && successSummary.includes('104 $'),
@@ -993,8 +1071,8 @@ try {
       'в заказе верные товар, цвет и размер',
     );
     check(cardText.includes('104 $') && cardText.includes('15 $') && cardText.includes('Алматы'), 'в заказе верные суммы (товары, доставка, итог) и город');
-    check(cardText.includes('По СНГ · 14 дней'), 'в заказе указана доставка по СНГ 14 дней');
-    check(cardText.includes('Оплата сразу'), 'в заказе указан способ оплаты «Оплата сразу»');
+    check(cardText.includes('По СНГ · 1–14 дней'), 'в заказе указана доставка по СНГ 1–14 дней');
+    check(cardText.includes('Крипта'), 'в заказе указан способ оплаты «Крипта»');
     check(normalize(await card.locator('.status-pill').innerText()) === 'Новый', 'новый заказ имеет статус «Новый»');
 
     await card.locator('select').selectOption('confirmed');
@@ -1084,9 +1162,21 @@ try {
     await page.locator('.hero__title').waitFor();
     await assertNoOverflow(page, 'главная mobile');
     check(await page.locator('.header__menu-btn').isVisible(), 'на мобильном видна кнопка меню');
+    check(
+      (await page.locator('.header__tg').isVisible()) &&
+        (await page.locator('.header__tg').getAttribute('href')) === 'https://t.me/steal1this',
+      'на мобильном в шапке видна ссылка на Telegram-канал @steal1this',
+    );
     await page.locator('.header__menu-btn').click();
     await page.locator('.mobile-menu').waitFor();
     check(await page.locator('.mobile-menu__link').count() === 4, 'мобильное меню содержит 4 раздела');
+    const mobileMenuText = normalize(await page.locator('.mobile-menu').innerText());
+    check(
+      mobileMenuText.includes('stealthissupport@gmail.com') &&
+        mobileMenuText.includes('@steal1this') &&
+        (await page.locator('.mobile-menu a[href="https://t.me/steal1this"]').count()) === 1,
+      'в мобильном меню указаны email поддержки и ссылка на Telegram-канал',
+    );
     await assertNoOverflow(page, 'мобильное меню');
     await page.locator('.mobile-menu__close').click();
     await page.locator('.mobile-menu').waitFor({ state: 'detached' });
