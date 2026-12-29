@@ -3,6 +3,7 @@ services:
     name: steal-this
     runtime: docker
     plan: free
+    autoDeployTrigger: commit
     healthCheckPath: /api/health
     envVars:
       - key: NODE_ENV
