@@ -1,0 +1,810 @@
+import express from 'express';
+import helmet from 'helmet';
+import multer from 'multer';
+import cookieParser from 'cookie-parser';
+import { rateLimit } from 'express-rate-limit';
+import fs from 'node:fs';
+import path from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { HttpError } from './errors.js';
+import { saveUploadedImages, deleteImageFiles } from './images.js';
+import {
+  listProducts,
+  getProductById,
+  getProductBySlug,
+  listCategories,
+  findCategoryByName,
+  validateCategoryName,
+  validateProductInput,
+  readColors,
+  parseImageRef,
+  uniqueSlug,
+} from './catalog.js';
+import {
+  SESSION_COOKIE,
+  verifyCredentials,
+  createSession,
+  destroySession,
+  getSessionAdmin,
+  sessionCookieOptions,
+  clearSessionCookie,
+  requireAdmin,
+} from './auth.js';
+
+const ORDER_STATUSES = ['new', 'confirmed', 'shipped', 'done', 'cancelled'];
+const UPLOAD_MIME = /^image\/(jpeg|png|webp|avif)$/;
+
+function parseJsonField(value) {
+  if (typeof value !== 'string') throw new HttpError(400, 'Некорректные данные формы.');
+  try {
+    return JSON.parse(value);
+  } catch {
+    throw new HttpError(400, 'Некорректные данные формы.');
+  }
+}
+
+function parseImageOrder(raw) {
+  if (!Array.isArray(raw) || raw.length === 0) {
+    throw new HttpError(422, 'Добавьте хотя бы одну фотографию товара.', {
+      images: 'Нужно хотя бы одно фото.',
+    });
+  }
+  return raw.map((ref, index) => parseImageRef(ref, `порядок фото #${index + 1}`));
+}
+
+function serializeOrder(db, orderRow) {
+  const items = db
+    .prepare(
+      `SELECT id, product_id AS productId, product_name AS productName, size, color, price, quantity
+       FROM order_items WHERE order_id = ? ORDER BY id ASC`,
+    )
+    .all(orderRow.id);
+  return {
+    id: orderRow.id,
+    number: orderRow.number,
+    customerName: orderRow.customer_name,
+    phone: orderRow.phone,
+    email: orderRow.email,
+    city: orderRow.city,
+    address: orderRow.address,
+    comment: orderRow.comment,
+    deliveryMethod: orderRow.delivery_method,
+    paymentMethod: orderRow.payment_method,
+    subtotal: orderRow.subtotal,
+    shipping: orderRow.shipping,
+    total: orderRow.total,
+    status: orderRow.status,
+    createdAt: orderRow.created_at,
+    items,
+  };
+}
+
+function validateOrderRequest(raw, cfg) {
+  const body = raw && typeof raw === 'object' ? raw : {};
+  const customer = body.customer && typeof body.customer === 'object' ? body.customer : {};
+  const fields = {};
+
+  const name = String(customer.name ?? '').trim().replace(/\s+/g, ' ');
+  if (name.length < 2 || name.length > 100) fields.name = 'Укажите имя и фамилию (от 2 до 100 символов).';
+
+  const phone = String(customer.phone ?? '').trim();
+  const digits = phone.replace(/\D/g, '');
+  if (digits.length < 10 || digits.length > 15 || !/^[+\d\s()\-]+$/.test(phone)) {
+    fields.phone = 'Укажите корректный номер телефона.';
+  }
+
+  const email = String(customer.email ?? '').trim();
+  if (email && (email.length > 120 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) {
+    fields.email = 'Проверьте адрес электронной почты.';
+  }
+
+  const deliveryMethod = customer.deliveryMethod === 'courier' ? 'courier' : null;
+  if (!deliveryMethod) fields.deliveryMethod = 'Выберите способ доставки.';
+
+  const paymentMethod = customer.paymentMethod === 'instant' ? 'instant' : null;
+  if (!paymentMethod) fields.paymentMethod = 'Выберите способ оплаты.';
+
+  const city = String(customer.city ?? '').trim();
+  const address = String(customer.address ?? '').trim();
+  if (city.length < 2 || city.length > 100) fields.city = 'Укажите город.';
+  if (address.length < 4 || address.length > 250) fields.address = 'Укажите улицу, дом и квартиру.';
+
+  const comment = String(customer.comment ?? '').trim();
+  if (comment.length > 500) fields.comment = 'Комментарий не должен превышать 500 символов.';
+
+  if (customer.consent !== true) fields.consent = 'Нужно согласие на обработку персональных данных.';
+
+  if (Object.keys(fields).length > 0) {
+    throw new HttpError(422, 'Проверьте данные заказа.', fields);
+  }
+
+  return { name, phone, email, deliveryMethod, paymentMethod, city, address, comment };
+}
+
+export function createApp({ db, config: cfg }) {
+  const app = express();
+  if (cfg.trustProxy) app.set('trust proxy', 1);
+  app.disable('x-powered-by');
+
+  const cspDirectives = {
+    defaultSrc: ["'self'"],
+    baseUri: ["'self'"],
+    fontSrc: ["'self'", 'data:'],
+    formAction: ["'self'"],
+    frameAncestors: ["'none'"],
+    imgSrc: ["'self'", 'data:', 'blob:'],
+    objectSrc: ["'none'"],
+    scriptSrc: ["'self'"],
+    scriptSrcAttr: ["'none'"],
+    styleSrc: ["'self'", "'unsafe-inline'"],
+    connectSrc: ["'self'"],
+    mediaSrc: ["'self'"],
+  };
+  const httpsOnly = cfg.cookieSecure === 'true' || cfg.nodeEnv === 'production';
+  if (httpsOnly) cspDirectives.upgradeInsecureRequests = [];
+
+  app.use(
+    helmet({
+      contentSecurityPolicy: { useDefaults: false, directives: cspDirectives },
+      crossOriginEmbedderPolicy: false,
+      // COOP is ignored by browsers over plain HTTP on non-localhost hosts (e.g. http://stealthiseast).
+      crossOriginOpenerPolicy: httpsOnly ? undefined : false,
+      crossOriginResourcePolicy: { policy: 'same-origin' },
+      strictTransportSecurity: httpsOnly ? undefined : false,
+      referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
+    }),
+  );
+  app.use(express.json({ limit: '100kb' }));
+  app.use(cookieParser());
+
+  const upload = multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: cfg.maxImageBytes, files: cfg.maxImages, fields: 10, fieldSize: 1024 * 1024 },
+    fileFilter: (req, file, cb) => {
+      if (!UPLOAD_MIME.test(file.mimetype)) {
+        cb(
+          new HttpError(
+            400,
+            `Формат файла «${file.originalname}» не поддерживается. Загрузите JPG, PNG, WebP или AVIF.`,
+          ),
+        );
+        return;
+      }
+      cb(null, true);
+    },
+  });
+
+  const loginLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 10,
+    standardHeaders: true,
+    legacyHeaders: false,
+    skipSuccessfulRequests: true,
+    handler: (req, res) =>
+      res.status(429).json({ error: 'Слишком много попыток входа. Попробуйте снова через 15 минут.' }),
+  });
+
+  const orderLimiter = rateLimit({
+    windowMs: 10 * 60 * 1000,
+    limit: 30,
+    standardHeaders: true,
+    legacyHeaders: false,
+    handler: (req, res) =>
+      res.status(429).json({ error: 'Слишком много заказов подряд. Попробуйте немного позже.' }),
+  });
+
+  const adminOnly = requireAdmin(db, cfg);
+
+  // ---------- Public API ----------
+
+  app.get('/api/health', (req, res) => {
+    res.json({ ok: true, time: new Date().toISOString() });
+  });
+
+  app.get('/api/storefront', (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    res.json({
+      products: listProducts(db),
+      categories: listCategories(db),
+      shipping: {
+        freeFrom: cfg.freeShippingThreshold,
+        cost: cfg.shippingCost,
+      },
+    });
+  });
+
+  app.get('/api/products/:slug', (req, res) => {
+    const product = getProductBySlug(db, req.params.slug);
+    if (!product) throw new HttpError(404, 'Товар не найден.');
+    res.json({ product });
+  });
+
+  app.post('/api/orders', orderLimiter, (req, res) => {
+    const payload = req.body && typeof req.body === 'object' ? req.body : {};
+    const customer = validateOrderRequest(payload, cfg);
+    const rawItems = payload.items;
+
+    if (!Array.isArray(rawItems) || rawItems.length === 0) {
+      throw new HttpError(422, 'Корзина пуста.', { items: 'Добавьте хотя бы один товар.' });
+    }
+    if (rawItems.length > 50) {
+      throw new HttpError(422, 'Слишком много позиций в одном заказе.');
+    }
+
+    const getProduct = db.prepare('SELECT * FROM products WHERE id = ?');
+    const parsed = [];
+    const itemFields = {};
+
+    rawItems.forEach((raw, index) => {
+      const productId = Number(raw?.productId);
+      const quantity = Number(raw?.quantity);
+      if (!Number.isInteger(productId) || productId <= 0) {
+        itemFields[`items.${index}.productId`] = 'Некорректный товар.';
+        return;
+      }
+      if (!Number.isInteger(quantity) || quantity < 1 || quantity > 20) {
+        itemFields[`items.${index}.quantity`] = 'Количество должно быть от 1 до 20.';
+        return;
+      }
+      const product = getProduct.get(productId);
+      if (!product) {
+        throw new HttpError(409, 'Один из товаров больше не существует. Обновите корзину и попробуйте снова.');
+      }
+      if (!product.in_stock) {
+        throw new HttpError(
+          409,
+          `Товар «${product.name}» закончился. Удалите его из корзины, чтобы продолжить оформление.`,
+        );
+      }
+      let sizes = [];
+      try {
+        sizes = JSON.parse(product.sizes || '[]');
+      } catch {
+        sizes = [];
+      }
+      let size = raw.size === null || raw.size === undefined || raw.size === '' ? null : String(raw.size).trim();
+      if (sizes.length > 0) {
+        if (!size || !sizes.includes(size)) {
+          itemFields[`items.${index}.size`] = 'Выберите доступный размер.';
+          return;
+        }
+      } else {
+        size = null;
+      }
+      const colors = readColors(product.colors);
+      let color =
+        raw.color === null || raw.color === undefined || raw.color === '' ? null : String(raw.color).trim();
+      if (colors.length > 0) {
+        if (!color || !colors.includes(color)) {
+          itemFields[`items.${index}.color`] = 'Выберите доступный цвет.';
+          return;
+        }
+      } else {
+        color = null;
+      }
+      parsed.push({
+        productId,
+        productName: product.name,
+        size,
+        color,
+        price: product.price,
+        quantity,
+      });
+    });
+
+    if (Object.keys(itemFields).length > 0) {
+      throw new HttpError(422, 'Проверьте состав заказа.', itemFields);
+    }
+
+    const subtotal = parsed.reduce((sum, item) => sum + item.price * item.quantity, 0);
+    const shipping = subtotal >= cfg.freeShippingThreshold ? 0 : cfg.shippingCost;
+    const total = subtotal + shipping;
+    const nowIso = new Date().toISOString();
+
+    let orderId;
+    let number;
+    try {
+      db.exec('BEGIN IMMEDIATE');
+      const tempNumber = `PENDING-${randomUUID()}`;
+      const orderInfo = db
+        .prepare(
+          `INSERT INTO orders
+            (number, customer_name, phone, email, city, address, comment, delivery_method, payment_method,
+             subtotal, shipping, total, status, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'new', ?)`,
+        )
+        .run(
+          tempNumber,
+          customer.name,
+          customer.phone,
+          customer.email,
+          customer.city,
+          customer.address,
+          customer.comment,
+          customer.deliveryMethod,
+          customer.paymentMethod,
+          subtotal,
+          shipping,
+          total,
+          nowIso,
+        );
+      orderId = Number(orderInfo.lastInsertRowid);
+      number = `ST-${String(orderId).padStart(5, '0')}`;
+      db.prepare('UPDATE orders SET number = ? WHERE id = ?').run(number, orderId);
+      const insertItem = db.prepare(
+        `INSERT INTO order_items (order_id, product_id, product_name, size, color, price, quantity)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      );
+      for (const item of parsed) {
+        insertItem.run(
+          orderId,
+          item.productId,
+          item.productName,
+          item.size,
+          item.color,
+          item.price,
+          item.quantity,
+        );
+      }
+      db.exec('COMMIT');
+    } catch (error) {
+      try {
+        db.exec('ROLLBACK');
+      } catch {
+        // ignore
+      }
+      throw error;
+    }
+
+    res.status(201).json({
+      order: { id: orderId, number, subtotal, shipping, total, status: 'new', createdAt: nowIso },
+    });
+  });
+
+  // ---------- Authentication ----------
+
+  app.post('/api/auth/login', loginLimiter, (req, res) => {
+    const username = typeof req.body?.username === 'string' ? req.body.username.trim().toLowerCase() : '';
+    const password = typeof req.body?.password === 'string' ? req.body.password : '';
+    if (!username || !password) {
+      throw new HttpError(422, 'Введите логин и пароль.', { username: 'Введите логин и пароль.' });
+    }
+    const admin = verifyCredentials(db, username, password);
+    if (!admin) throw new HttpError(401, 'Неверный логин или пароль.');
+    const { token } = createSession(db, admin.id, cfg);
+    res.cookie(SESSION_COOKIE, token, sessionCookieOptions(req, cfg, cfg.sessionDays * 24 * 60 * 60 * 1000));
+    res.json({ user: { username: admin.username } });
+  });
+
+  app.post('/api/auth/logout', (req, res) => {
+    if (req.get('X-Requested-With') !== 'XMLHttpRequest') {
+      throw new HttpError(403, 'Запрос отклонён.');
+    }
+    destroySession(db, req.cookies?.[SESSION_COOKIE]);
+    clearSessionCookie(res, req, cfg);
+    res.json({ ok: true });
+  });
+
+  app.get('/api/auth/me', (req, res) => {
+    const admin = getSessionAdmin(db, req.cookies?.[SESSION_COOKIE]);
+    res.set('Cache-Control', 'no-store');
+    res.json({ user: admin ? { username: admin.username } : null });
+  });
+
+  // ---------- Admin: products ----------
+
+  app.get('/api/admin/products', adminOnly, (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    res.json({ products: listProducts(db) });
+  });
+
+  app.post('/api/admin/products', adminOnly, upload.array('images', cfg.maxImages), async (req, res) => {
+    const data = parseJsonField(req.body?.data);
+    const fields = validateProductInput(db, data);
+    const files = Array.isArray(req.files) ? req.files : [];
+
+    if (files.length === 0) {
+      throw new HttpError(422, 'Добавьте хотя бы одну фотографию товара.', {
+        images: 'Нужно хотя бы одно фото.',
+      });
+    }
+    const order = parseImageOrder(data.imageOrder);
+    if (order.some((ref) => ref.kind !== 'new')) {
+      throw new HttpError(400, 'Некорректный список фотографий для нового товара.');
+    }
+    if (order.length !== files.length) {
+      throw new HttpError(422, 'Количество фотографий не совпадает с данными формы.', {
+        images: 'Обновите страницу и попробуйте снова.',
+      });
+    }
+    const seen = new Set();
+    for (const ref of order) {
+      if (ref.index >= files.length || seen.has(ref.index)) {
+        throw new HttpError(422, 'Некорректный порядок фотографий.', { images: 'Обновите страницу и попробуйте снова.' });
+      }
+      seen.add(ref.index);
+    }
+    const mainRef = parseImageRef(data.mainRef ?? order[0].ref, 'главное фото');
+    if (mainRef.kind !== 'new' || !seen.has(mainRef.index)) {
+      throw new HttpError(422, 'Выберите главную фотографию из загруженных файлов.', {
+        images: 'Главное фото не найдено среди загруженных.',
+      });
+    }
+
+    const saved = await saveUploadedImages(files, cfg.uploadDir);
+    const now = new Date().toISOString();
+    let productId;
+    try {
+      db.exec('BEGIN IMMEDIATE');
+      const slug = uniqueSlug(db, fields.name);
+      const info = db
+        .prepare(
+          `INSERT INTO products
+            (slug, name, price, description, category_id, in_stock, is_popular, sizes, colors, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .run(
+          slug,
+          fields.name,
+          fields.price,
+          fields.description,
+          fields.categoryId,
+          fields.inStock ? 1 : 0,
+          fields.isPopular ? 1 : 0,
+          JSON.stringify(fields.sizes),
+          JSON.stringify(fields.colors),
+          now,
+          now,
+        );
+      productId = Number(info.lastInsertRowid);
+      const insertImage = db.prepare(
+        `INSERT INTO product_images
+          (product_id, filename, card_filename, width, height, position, is_main, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      );
+      order.forEach((ref, position) => {
+        const image = saved[ref.index];
+        insertImage.run(
+          productId,
+          image.filename,
+          image.cardFilename,
+          image.width,
+          image.height,
+          position,
+          ref.ref === mainRef.ref ? 1 : 0,
+          now,
+        );
+      });
+      db.exec('COMMIT');
+    } catch (error) {
+      try {
+        db.exec('ROLLBACK');
+      } catch {
+        // ignore
+      }
+      await deleteImageFiles(
+        cfg.uploadDir,
+        saved.map((item) => ({ filename: item.filename, card_filename: item.cardFilename })),
+      );
+      throw error;
+    }
+
+    res.status(201).json({ product: getProductById(db, productId) });
+  });
+
+  app.put('/api/admin/products/:id', adminOnly, upload.array('images', cfg.maxImages), async (req, res) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) throw new HttpError(400, 'Некорректный идентификатор товара.');
+    const existing = getProductById(db, id);
+    if (!existing) throw new HttpError(404, 'Товар не найден.');
+
+    const data = parseJsonField(req.body?.data);
+    const fields = validateProductInput(db, data);
+    const files = Array.isArray(req.files) ? req.files : [];
+    const order = parseImageOrder(data.imageOrder);
+    if (order.length > cfg.maxImages) {
+      throw new HttpError(422, `У товара может быть не более ${cfg.maxImages} фотографий.`, {
+        images: `Максимум ${cfg.maxImages} фото.`,
+      });
+    }
+
+    const existingIds = new Set(existing.images.map((image) => image.id));
+    const keptExisting = new Set();
+    const usedNew = new Set();
+    for (const ref of order) {
+      if (ref.kind === 'existing') {
+        if (!existingIds.has(ref.index) || keptExisting.has(ref.index)) {
+          throw new HttpError(422, 'Фотография не принадлежит этому товару или указана дважды.', {
+            images: 'Обновите страницу и попробуйте снова.',
+          });
+        }
+        keptExisting.add(ref.index);
+      } else {
+        if (ref.index >= files.length || usedNew.has(ref.index)) {
+          throw new HttpError(422, 'Некорректный список новых фотографий.', {
+            images: 'Обновите страницу и попробуйте снова.',
+          });
+        }
+        usedNew.add(ref.index);
+      }
+    }
+    if (usedNew.size !== files.length) {
+      throw new HttpError(422, 'Не все загруженные фотографии добавлены к товару.', {
+        images: 'Обновите страницу и попробуйте снова.',
+      });
+    }
+    const orderRefs = new Set(order.map((ref) => ref.ref));
+    const mainRef = parseImageRef(data.mainRef ?? order[0].ref, 'главное фото');
+    if (!orderRefs.has(mainRef.ref)) {
+      throw new HttpError(422, 'Главная фотография должна входить в состав фотографий товара.', {
+        images: 'Выберите главное фото из списка.',
+      });
+    }
+
+    const saved = files.length > 0 ? await saveUploadedImages(files, cfg.uploadDir) : [];
+    const toRemove = existing.images.filter((image) => !keptExisting.has(image.id));
+    // Serialized images expose URLs, while deleteImageFiles expects raw filename columns.
+    const toRemoveFiles = toRemove.map((image) => ({
+      filename: path.basename(image.url),
+      card_filename: path.basename(image.cardUrl),
+    }));
+    const now = new Date().toISOString();
+
+    try {
+      db.exec('BEGIN IMMEDIATE');
+      db.prepare(
+        `UPDATE products
+         SET name = ?, price = ?, description = ?, category_id = ?, in_stock = ?, is_popular = ?,
+             sizes = ?, colors = ?, updated_at = ?
+         WHERE id = ?`,
+      ).run(
+        fields.name,
+        fields.price,
+        fields.description,
+        fields.categoryId,
+        fields.inStock ? 1 : 0,
+        fields.isPopular ? 1 : 0,
+        JSON.stringify(fields.sizes),
+        JSON.stringify(fields.colors),
+        now,
+        id,
+      );
+      const deleteImage = db.prepare('DELETE FROM product_images WHERE id = ? AND product_id = ?');
+      for (const image of toRemove) deleteImage.run(image.id, id);
+
+      const updateImage = db.prepare(
+        'UPDATE product_images SET position = ?, is_main = ? WHERE id = ? AND product_id = ?',
+      );
+      const insertImage = db.prepare(
+        `INSERT INTO product_images
+          (product_id, filename, card_filename, width, height, position, is_main, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      );
+      order.forEach((ref, position) => {
+        const isMain = ref.ref === mainRef.ref ? 1 : 0;
+        if (ref.kind === 'existing') {
+          updateImage.run(position, isMain, ref.index, id);
+        } else {
+          const image = saved[ref.index];
+          insertImage.run(
+            id,
+            image.filename,
+            image.cardFilename,
+            image.width,
+            image.height,
+            position,
+            isMain,
+            now,
+          );
+        }
+      });
+      db.exec('COMMIT');
+    } catch (error) {
+      try {
+        db.exec('ROLLBACK');
+      } catch {
+        // ignore
+      }
+      await deleteImageFiles(
+        cfg.uploadDir,
+        saved.map((item) => ({ filename: item.filename, card_filename: item.cardFilename })),
+      );
+      throw error;
+    }
+
+    await deleteImageFiles(cfg.uploadDir, toRemoveFiles);
+    res.json({ product: getProductById(db, id) });
+  });
+
+  app.patch('/api/admin/products/:id/stock', adminOnly, (req, res) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) throw new HttpError(400, 'Некорректный идентификатор товара.');
+    if (typeof req.body?.inStock !== 'boolean') {
+      throw new HttpError(422, 'Поле inStock должно быть логическим значением.');
+    }
+    const info = db
+      .prepare('UPDATE products SET in_stock = ?, updated_at = ? WHERE id = ?')
+      .run(req.body.inStock ? 1 : 0, new Date().toISOString(), id);
+    if (info.changes === 0) throw new HttpError(404, 'Товар не найден.');
+    res.json({ product: getProductById(db, id) });
+  });
+
+  app.delete('/api/admin/products/:id', adminOnly, async (req, res) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) throw new HttpError(400, 'Некорректный идентификатор товара.');
+    const existing = getProductById(db, id);
+    if (!existing) throw new HttpError(404, 'Товар не найден.');
+
+    const images = db.prepare('SELECT filename, card_filename FROM product_images WHERE product_id = ?').all(id);
+    const result = db.prepare('DELETE FROM products WHERE id = ?').run(id);
+    if (result.changes === 0) throw new HttpError(404, 'Товар не найден.');
+    await deleteImageFiles(cfg.uploadDir, images);
+    res.json({ ok: true });
+  });
+
+  // ---------- Admin: categories ----------
+
+  app.get('/api/admin/categories', adminOnly, (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    res.json({ categories: listCategories(db) });
+  });
+
+  app.post('/api/admin/categories', adminOnly, (req, res) => {
+    const name = validateCategoryName(req.body?.name);
+    if (findCategoryByName(db, name)) {
+      throw new HttpError(409, 'Категория с таким названием уже существует.', {
+        name: 'Такая категория уже есть.',
+      });
+    }
+    const info = db
+      .prepare('INSERT INTO categories (name, created_at) VALUES (?, ?)')
+      .run(name, new Date().toISOString());
+    const category = listCategories(db).find((item) => item.id === Number(info.lastInsertRowid));
+    res.status(201).json({ category });
+  });
+
+  app.put('/api/admin/categories/:id', adminOnly, (req, res) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) throw new HttpError(400, 'Некорректный идентификатор категории.');
+    const current = db.prepare('SELECT id FROM categories WHERE id = ?').get(id);
+    if (!current) throw new HttpError(404, 'Категория не найдена.');
+    const name = validateCategoryName(req.body?.name);
+    if (findCategoryByName(db, name, id)) {
+      throw new HttpError(409, 'Категория с таким названием уже существует.', {
+        name: 'Такая категория уже есть.',
+      });
+    }
+    db.prepare('UPDATE categories SET name = ? WHERE id = ?').run(name, id);
+    res.json({ category: listCategories(db).find((item) => item.id === id) });
+  });
+
+  app.delete('/api/admin/categories/:id', adminOnly, (req, res) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) throw new HttpError(400, 'Некорректный идентификатор категории.');
+    const category = db
+      .prepare(
+        `SELECT c.id, (SELECT COUNT(*) FROM products p WHERE p.category_id = c.id) AS product_count
+         FROM categories c WHERE c.id = ?`,
+      )
+      .get(id);
+    if (!category) throw new HttpError(404, 'Категория не найдена.');
+    if (category.product_count > 0) {
+      throw new HttpError(
+        409,
+        `В категории ещё ${category.product_count} товар(ов). Сначала перенесите или удалите их.`,
+      );
+    }
+    db.prepare('DELETE FROM categories WHERE id = ?').run(id);
+    res.json({ ok: true });
+  });
+
+  // ---------- Admin: orders ----------
+
+  app.get('/api/admin/orders', adminOnly, (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    const rows = db.prepare('SELECT * FROM orders ORDER BY datetime(created_at) DESC, id DESC').all();
+    res.json({ orders: rows.map((row) => serializeOrder(db, row)) });
+  });
+
+  app.patch('/api/admin/orders/:id/status', adminOnly, (req, res) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) throw new HttpError(400, 'Некорректный идентификатор заказа.');
+    if (!ORDER_STATUSES.includes(req.body?.status)) {
+      throw new HttpError(422, 'Некорректный статус заказа.');
+    }
+    const info = db.prepare('UPDATE orders SET status = ? WHERE id = ?').run(req.body.status, id);
+    if (info.changes === 0) throw new HttpError(404, 'Заказ не найден.');
+    const row = db.prepare('SELECT * FROM orders WHERE id = ?').get(id);
+    res.json({ order: serializeOrder(db, row) });
+  });
+
+  // ---------- Uploads & SPA ----------
+
+  app.use(
+    '/uploads',
+    express.static(cfg.uploadDir, {
+      index: false,
+      maxAge: '365d',
+      immutable: true,
+      fallthrough: true,
+      setHeaders: (res) => {
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+        res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
+      },
+    }),
+  );
+  app.use('/uploads', (req, res) => {
+    res.status(404).json({ error: 'Файл не найден.' });
+  });
+
+  const indexHtmlPath = path.join(cfg.distDir, 'index.html');
+  const hasBuild = fs.existsSync(indexHtmlPath);
+  if (hasBuild) {
+    app.use(
+      express.static(cfg.distDir, {
+        index: false,
+        setHeaders: (res, filePath) => {
+          if (filePath.includes(`${path.sep}assets${path.sep}`)) {
+            res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+          } else {
+            res.setHeader('Cache-Control', 'no-cache');
+          }
+        },
+      }),
+    );
+    app.use((req, res, next) => {
+      if (req.method !== 'GET' && req.method !== 'HEAD') return next();
+      if (req.path.startsWith('/api/') || req.path.startsWith('/uploads/')) return next();
+      if (path.extname(req.path)) return next();
+      res.setHeader('Cache-Control', 'no-cache');
+      res.sendFile(indexHtmlPath);
+    });
+  } else {
+    app.get('/', (req, res) => {
+      res
+        .status(503)
+        .type('text/plain; charset=utf-8')
+        .send('STEAL this. API работает. Для фронтенда запустите npm run dev или соберите проект командой npm run build.');
+    });
+  }
+
+  app.use('/api', (req, res) => {
+    res.status(404).json({ error: 'Метод API не найден.' });
+  });
+
+  app.use((req, res) => {
+    res.status(404).json({ error: 'Страница не найдена.' });
+  });
+
+  // eslint-disable-next-line no-unused-vars
+  app.use((error, req, res, next) => {
+    if (res.headersSent) return next(error);
+
+    if (error instanceof multer.MulterError) {
+      if (error.code === 'LIMIT_FILE_SIZE') {
+        return res.status(413).json({
+          error: `Файл слишком большой. Максимальный размер одного фото — ${cfg.maxImageMb} МБ.`,
+        });
+      }
+      if (error.code === 'LIMIT_FILE_COUNT' || error.code === 'LIMIT_UNEXPECTED_FILE') {
+        return res.status(400).json({ error: `Можно загрузить не более ${cfg.maxImages} фотографий за раз.` });
+      }
+      return res.status(400).json({ error: 'Ошибка загрузки файлов.' });
+    }
+    if (error instanceof HttpError) {
+      const body = { error: error.message };
+      if (error.fields) body.fields = error.fields;
+      return res.status(error.status).json(body);
+    }
+    if (error?.type === 'entity.parse.failed') {
+      return res.status(400).json({ error: 'Некорректный JSON в теле запроса.' });
+    }
+    if (error?.type === 'entity.too.large') {
+      return res.status(413).json({ error: 'Слишком большой запрос.' });
+    }
+    console.error('[STEAL this.] Необработанная ошибка:', error);
+    return res.status(500).json({ error: 'Внутренняя ошибка сервера. Попробуйте ещё раз.' });
+  });
+
+  return app;
+}

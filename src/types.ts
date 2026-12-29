@@ -1,0 +1,105 @@
+export interface Category {
+  id: number;
+  name: string;
+  createdAt?: string;
+  productCount: number;
+}
+
+export interface ProductImage {
+  id: number;
+  url: string;
+  cardUrl: string;
+  width: number;
+  height: number;
+  isMain: boolean;
+}
+
+export interface Product {
+  id: number;
+  slug: string;
+  name: string;
+  price: number;
+  description: string;
+  categoryId: number;
+  categoryName: string;
+  inStock: boolean;
+  isPopular: boolean;
+  sizes: string[];
+  colors: string[];
+  createdAt: string;
+  updatedAt: string;
+  images: ProductImage[];
+  mainImage: string;
+  mainImageFull: string;
+}
+
+export interface ShippingConfig {
+  freeFrom: number;
+  cost: number;
+}
+
+export interface StorefrontResponse {
+  products: Product[];
+  categories: Category[];
+  shipping: ShippingConfig;
+}
+
+export interface CartItem {
+  key: string;
+  productId: number;
+  slug: string;
+  name: string;
+  price: number;
+  image: string;
+  size: string | null;
+  color: string | null;
+  quantity: number;
+}
+
+export type DeliveryMethod = 'courier';
+export type PaymentMethod = 'instant';
+export type LegacyPaymentMethod = 'cash' | 'transfer';
+export type OrderStatus = 'new' | 'confirmed' | 'shipped' | 'done' | 'cancelled';
+
+export interface OrderItem {
+  id: number;
+  productId: number;
+  productName: string;
+  size: string | null;
+  color: string | null;
+  price: number;
+  quantity: number;
+}
+
+export interface Order {
+  id: number;
+  number: string;
+  customerName: string;
+  phone: string;
+  email: string;
+  city: string;
+  address: string;
+  comment: string;
+  deliveryMethod: DeliveryMethod;
+  paymentMethod: PaymentMethod | LegacyPaymentMethod;
+  subtotal: number;
+  shipping: number;
+  total: number;
+  status: OrderStatus;
+  createdAt: string;
+  items: OrderItem[];
+}
+
+export interface OrderReceipt {
+  id: number;
+  number: string;
+  subtotal: number;
+  shipping: number;
+  total: number;
+  status: OrderStatus;
+  createdAt: string;
+}
+
+export interface AuthUser {
+  username: string;
+}

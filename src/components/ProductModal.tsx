@@ -1,0 +1,549 @@
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
+} from 'react';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
+import {
+  ArrowLeft,
+  ChevronLeft,
+  ChevronRight,
+  Loader2,
+  RotateCcw,
+  ShieldCheck,
+  ShoppingBag,
+  Truck,
+  X,
+} from 'lucide-react';
+import { useCart } from '../context/CartContext';
+import { useStore } from '../context/StoreContext';
+import { useToast } from '../context/ToastContext';
+import { useDialog } from '../hooks/useDialog';
+import { colorSwatch } from '../lib/colors';
+import { cx, formatPrice } from '../lib/format';
+
+interface DragState {
+  pointerId: number;
+  startX: number;
+  startY: number;
+  axis: 'x' | 'y' | null;
+}
+
+export function ProductModal() {
+  const { slug } = useParams<{ slug: string }>();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const { products, shipping, loading, newestIds } = useStore();
+  const { addItem, openCart } = useCart();
+  const { showToast } = useToast();
+
+  const product = products.find((item) => item.slug === slug);
+  const backgroundLocation = (location.state as { backgroundLocation?: unknown } | null)
+    ?.backgroundLocation;
+
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
+  const thumbsRef = useRef<HTMLDivElement>(null);
+  const slideImageRef = useRef<HTMLImageElement>(null);
+  const initializedFor = useRef<number | null>(null);
+  const dragRef = useRef<DragState | null>(null);
+
+  const [index, setIndex] = useState(0);
+  const [direction, setDirection] = useState<'next' | 'prev'>('next');
+  const [dragOffset, setDragOffset] = useState(0);
+  const [imageLoaded, setImageLoaded] = useState(false);
+  const [selectedSize, setSelectedSize] = useState<string | null>(null);
+  const [sizeError, setSizeError] = useState(false);
+  const [selectedColor, setSelectedColor] = useState<string | null>(null);
+  const [colorError, setColorError] = useState(false);
+
+  const close = useCallback(() => {
+    if (backgroundLocation) navigate(-1);
+    else navigate('/catalog', { replace: true });
+  }, [backgroundLocation, navigate]);
+
+  useDialog(dialogRef, true, close);
+
+  const total = product?.images.length ?? 0;
+  const active = product && total > 0 ? product.images[((index % total) + total) % total] : null;
+
+  useEffect(() => {
+    if (!product) return;
+    if (initializedFor.current !== product.id) {
+      initializedFor.current = product.id;
+      const mainIndex = Math.max(
+        0,
+        product.images.findIndex((image) => image.isMain),
+      );
+      setIndex(mainIndex);
+      setDirection('next');
+      setDragOffset(0);
+      setSelectedSize(product.sizes.length === 1 ? product.sizes[0] : null);
+      setSizeError(false);
+      setSelectedColor(product.colors.length === 1 ? product.colors[0] : null);
+      setColorError(false);
+    }
+  }, [product]);
+
+  useEffect(() => {
+    // A cached image can finish loading before effects run, so check `complete`
+    // as well as relying on the onLoad handler.
+    const img = slideImageRef.current;
+    setImageLoaded(Boolean(img && img.complete && img.naturalWidth > 0));
+  }, [active?.id]);
+
+  const go = useCallback(
+    (delta: number) => {
+      if (!total) return;
+      setDirection(delta > 0 ? 'next' : 'prev');
+      setIndex((current) => (current + delta + total) % total);
+      setDragOffset(0);
+    },
+    [total],
+  );
+
+  useEffect(() => {
+    if (!product || total === 0) return;
+    const preloadIndexes = [(index + 1) % total, (index - 1 + total) % total];
+    for (const preloadIndex of preloadIndexes) {
+      const preload = new Image();
+      preload.src = product.images[preloadIndex].url;
+    }
+  }, [index, product, total]);
+
+  useEffect(() => {
+    const container = thumbsRef.current;
+    if (!container) return;
+    const thumb = container.children[index] as HTMLElement | undefined;
+    if (!thumb) return;
+    const left = thumb.offsetLeft - (container.clientWidth - thumb.clientWidth) / 2;
+    container.scrollTo({ left: Math.max(0, left), behavior: 'smooth' });
+  }, [index, product?.id]);
+
+  const selectImage = (nextIndex: number) => {
+    if (nextIndex === index) return;
+    setDirection(nextIndex > index ? 'next' : 'prev');
+    setIndex(nextIndex);
+    setDragOffset(0);
+  };
+
+  const handlePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (total < 2) return;
+    if ((event.target as HTMLElement).closest('button')) return;
+    if (event.pointerType === 'mouse' && event.button !== 0) return;
+    dragRef.current = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      axis: null,
+    };
+  };
+
+  const handlePointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const drag = dragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    const dx = event.clientX - drag.startX;
+    const dy = event.clientY - drag.startY;
+    if (!drag.axis) {
+      if (Math.abs(dx) < 7 && Math.abs(dy) < 7) return;
+      drag.axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
+      if (drag.axis === 'x') {
+        try {
+          event.currentTarget.setPointerCapture(event.pointerId);
+        } catch {
+          // pointer capture may be unavailable in some browsers
+        }
+      }
+    }
+    if (drag.axis !== 'x') return;
+    const atEdge = (index === 0 && dx > 0) || (index === total - 1 && dx < 0);
+    setDragOffset(atEdge ? dx * 0.3 : dx);
+  };
+
+  const finishDrag = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const drag = dragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    dragRef.current = null;
+    const dx = event.clientX - drag.startX;
+    const wasHorizontal = drag.axis === 'x';
+    setDragOffset(0);
+    if (!wasHorizontal || total < 2) return;
+    const threshold = Math.min(90, Math.max(42, (stageRef.current?.clientWidth ?? 600) * 0.11));
+    if (dx <= -threshold) go(1);
+    else if (dx >= threshold) go(-1);
+  };
+
+  const cancelDrag = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (dragRef.current?.pointerId === event.pointerId) {
+      dragRef.current = null;
+      setDragOffset(0);
+    }
+  };
+
+  const handleAdd = () => {
+    if (!product || !product.inStock) return;
+    if (product.colors.length > 0 && !selectedColor) {
+      setColorError(true);
+      const firstColor = dialogRef.current?.querySelector<HTMLButtonElement>('.pdp-color');
+      firstColor?.focus();
+      return;
+    }
+    if (product.sizes.length > 0 && !selectedSize) {
+      setSizeError(true);
+      const firstSize = dialogRef.current?.querySelector<HTMLButtonElement>('.pdp-size');
+      firstSize?.focus();
+      return;
+    }
+    addItem(
+      product,
+      product.sizes.length > 0 ? selectedSize : null,
+      product.colors.length > 0 ? selectedColor : null,
+      1,
+    );
+    showToast('Товар добавлен в корзину', {
+      variant: 'success',
+      actionLabel: 'Открыть',
+      onAction: openCart,
+    });
+  };
+
+  const handleDialogKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (!product) return;
+    if (event.key === 'ArrowRight') {
+      event.preventDefault();
+      go(1);
+    } else if (event.key === 'ArrowLeft') {
+      event.preventDefault();
+      go(-1);
+    }
+  };
+
+  const dialogLabel = product ? undefined : loading ? 'Загрузка товара' : 'Товар не найден';
+
+  return (
+    <div
+      className="pdp-overlay"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) close();
+      }}
+    >
+      <div
+        ref={dialogRef}
+        className={cx('pdp', !product && 'pdp--message')}
+        role="dialog"
+        aria-modal="true"
+        aria-label={dialogLabel}
+        aria-labelledby={product ? 'pdp-title' : undefined}
+        tabIndex={-1}
+        onKeyDown={handleDialogKeyDown}
+      >
+        {!product ? (
+          loading ? (
+            <div className="pdp-message">
+              <Loader2 size={30} className="spin" aria-hidden="true" />
+              <h2>Загружаем товар…</h2>
+              <p>Ещё пара секунд.</p>
+            </div>
+          ) : (
+            <div className="pdp-message">
+              <span className="pdp-message__star" aria-hidden="true">
+                ✳
+              </span>
+              <h2>Товар не найден</h2>
+              <p>Возможно, он уже продан или ссылка устарела. Загляните в каталог — там есть ещё хорошее.</p>
+              <div className="pdp-message__actions">
+                <button type="button" className="btn btn--dark" onClick={close}>
+                  <ArrowLeft size={17} aria-hidden="true" />
+                  В каталог
+                </button>
+              </div>
+            </div>
+          )
+        ) : active ? (
+          <>
+            <div className="pdp__gallery">
+              <div
+                ref={stageRef}
+                className="pdp-stage"
+                onPointerDown={handlePointerDown}
+                onPointerMove={handlePointerMove}
+                onPointerUp={finishDrag}
+                onPointerCancel={cancelDrag}
+              >
+                <div
+                  className="pdp-stage__bg"
+                  style={{ backgroundImage: `url(${active.cardUrl})` }}
+                  aria-hidden="true"
+                />
+                <div
+                  className="pdp-slide"
+                  style={
+                    {
+                      transform: `translate3d(${dragOffset}px, 0, 0)`,
+                      transition: dragOffset === 0 ? 'transform .3s cubic-bezier(.22,.8,.3,1)' : 'none',
+                    } as CSSProperties
+                  }
+                >
+                  <div
+                    key={active.id}
+                    className={cx('pdp-slide__inner', `pdp-slide__inner--${direction}`)}
+                  >
+                    <img
+                      ref={slideImageRef}
+                      src={active.url}
+                      alt={`${product.name} — фото ${index + 1} из ${total}`}
+                      className={cx('pdp-slide__img', imageLoaded && 'is-loaded')}
+                      draggable={false}
+                      onLoad={() => setImageLoaded(true)}
+                      onDragStart={(event) => event.preventDefault()}
+                    />
+                  </div>
+                </div>
+
+                <div className="pdp-stage__top">
+                  <span className="pdp-counter">
+                    <b>{String(index + 1).padStart(2, '0')}</b>
+                    <span>/ {String(total).padStart(2, '0')}</span>
+                  </span>
+                  {newestIds.has(product.id) && <span className="badge badge--new">NEW</span>}
+                </div>
+
+                {total > 1 && (
+                  <>
+                    <button
+                      type="button"
+                      className="pdp-arrow pdp-arrow--prev"
+                      aria-label="Предыдущее фото"
+                      onClick={() => go(-1)}
+                    >
+                      <ChevronLeft size={24} aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      className="pdp-arrow pdp-arrow--next"
+                      aria-label="Следующее фото"
+                      onClick={() => go(1)}
+                    >
+                      <ChevronRight size={24} aria-hidden="true" />
+                    </button>
+                  </>
+                )}
+              </div>
+
+              {total > 1 && (
+                <div
+                  ref={thumbsRef}
+                  className="pdp-thumbs"
+                  role="tablist"
+                  aria-label="Все фотографии товара"
+                >
+                  {product.images.map((image, imageIndex) => (
+                    <button
+                      key={image.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={imageIndex === index}
+                      aria-label={`Фото ${imageIndex + 1} из ${total}`}
+                      className={cx('pdp-thumb', imageIndex === index && 'is-active')}
+                      onClick={() => selectImage(imageIndex)}
+                    >
+                      <img src={image.cardUrl} alt="" loading="lazy" draggable={false} />
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="pdp__info">
+              <div className="pdp-meta">
+                <span className="pdp-cat">{product.categoryName}</span>
+                <span className={cx('stock-note', !product.inStock && 'is-out')}>
+                  <i aria-hidden="true" />
+                  {product.inStock ? 'В наличии' : 'Нет в наличии'}
+                </span>
+              </div>
+
+              <h2 id="pdp-title" className="pdp-title">
+                {product.name}
+              </h2>
+              <div className="pdp-price">{formatPrice(product.price)}</div>
+
+              {product.colors.length > 0 && (
+                <fieldset className={cx('pdp-sizes pdp-colors', colorError && 'has-error')}>
+                  <legend>
+                    <span>Цвет</span>
+                    <em>{selectedColor ? selectedColor : product.inStock ? 'Выберите цвет' : 'Нет в наличии'}</em>
+                  </legend>
+                  <div className="pdp-colors__grid">
+                    {product.colors.map((color) => (
+                      <button
+                        key={color}
+                        type="button"
+                        className={cx('pdp-color', selectedColor === color && 'is-selected')}
+                        aria-pressed={selectedColor === color}
+                        disabled={!product.inStock}
+                        onClick={() => {
+                          setSelectedColor(color);
+                          setColorError(false);
+                        }}
+                      >
+                        <i
+                          className="pdp-color__dot"
+                          style={{ backgroundColor: colorSwatch(color) }}
+                          aria-hidden="true"
+                        />
+                        <span>{color}</span>
+                      </button>
+                    ))}
+                  </div>
+                  {colorError && (
+                    <p className="pdp-sizes__error" role="alert">
+                      Пожалуйста, выберите цвет
+                    </p>
+                  )}
+                </fieldset>
+              )}
+
+              {product.sizes.length > 0 && (
+                <fieldset className={cx('pdp-sizes', sizeError && 'has-error')}>
+                  <legend>
+                    <span>Размер</span>
+                    <em>{selectedSize ? selectedSize : product.inStock ? 'Выберите размер' : 'Нет в наличии'}</em>
+                  </legend>
+                  <div className="pdp-sizes__grid">
+                    {product.sizes.map((size) => (
+                      <button
+                        key={size}
+                        type="button"
+                        className={cx('pdp-size', selectedSize === size && 'is-selected')}
+                        aria-pressed={selectedSize === size}
+                        disabled={!product.inStock}
+                        onClick={() => {
+                          setSelectedSize(size);
+                          setSizeError(false);
+                        }}
+                      >
+                        {size}
+                      </button>
+                    ))}
+                  </div>
+                  {sizeError && (
+                    <p className="pdp-sizes__error" role="alert">
+                      Пожалуйста, выберите размер
+                    </p>
+                  )}
+                </fieldset>
+              )}
+
+              <button
+                type="button"
+                className="btn btn--dark btn--lg pdp-add"
+                onClick={handleAdd}
+                disabled={!product.inStock}
+              >
+                {product.inStock ? (
+                  <>
+                    <ShoppingBag size={19} aria-hidden="true" />
+                    <span>Добавить в корзину</span>
+                    <span className="pdp-add__price">{formatPrice(product.price)}</span>
+                  </>
+                ) : (
+                  'Нет в наличии'
+                )}
+              </button>
+              {!product.inStock && (
+                <p className="pdp-out-note">
+                  Эта вещь закончилась. Загляните в каталог — там есть ещё хорошее.
+                </p>
+              )}
+
+              {product.description && (
+                <div className="pdp-desc">
+                  <h3>Описание</h3>
+                  <p>{product.description}</p>
+                </div>
+              )}
+
+              <ul className="pdp-benefits">
+                <li>
+                  <ShieldCheck size={20} aria-hidden="true" />
+                  <div>
+                    <b>Оригинал и реплики</b>
+                    <span>Обе версии в наличии — проверяем качество</span>
+                  </div>
+                </li>
+                <li>
+                  <Truck size={20} aria-hidden="true" />
+                  <div>
+                    <b>Доставка по СНГ — 14 дней</b>
+                    <span>Бесплатно при заказе от {formatPrice(shipping.freeFrom)}</span>
+                  </div>
+                </li>
+                <li>
+                  <RotateCcw size={20} aria-hidden="true" />
+                  <div>
+                    <b>Возврат и обмен — 31 день</b>
+                    <span>В течение 31 дня после покупки</span>
+                  </div>
+                </li>
+              </ul>
+            </div>
+
+            <button
+              type="button"
+              className="pdp-close"
+              aria-label="Закрыть карточку товара"
+              onClick={close}
+              data-autofocus
+            >
+              <X size={22} aria-hidden="true" />
+            </button>
+
+            <div className="pdp__mobile-bar">
+              <button type="button" className="pdp-mobile-btn" onClick={close}>
+                <ArrowLeft size={18} aria-hidden="true" />
+                Назад
+              </button>
+              <button
+                type="button"
+                className="pdp-mobile-btn pdp-mobile-btn--round"
+                aria-label="Закрыть карточку товара"
+                onClick={close}
+                data-autofocus
+              >
+                <X size={20} aria-hidden="true" />
+              </button>
+            </div>
+          </>
+        ) : (
+          <div className="pdp-message">
+            <h2>У товара пока нет фотографий</h2>
+            <p>Загляните в каталог — там есть другие интересные вещи.</p>
+            <div className="pdp-message__actions">
+              <button type="button" className="btn btn--dark" onClick={close} data-autofocus>
+                <ArrowLeft size={17} aria-hidden="true" />
+                В каталог
+              </button>
+            </div>
+          </div>
+        )}
+
+        {!product && (
+          <button
+            type="button"
+            className="pdp-close"
+            aria-label="Закрыть окно"
+            onClick={close}
+            data-autofocus
+          >
+            <X size={22} aria-hidden="true" />
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}

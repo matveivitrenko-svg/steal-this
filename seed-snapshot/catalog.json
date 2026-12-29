@@ -1,0 +1,1427 @@
+{
+  "exportedAt": "2026-12-29T00:09:05.664Z",
+  "categories": [
+    {
+      "name": "Кроссовки",
+      "createdAt": "2026-12-28T15:35:58.715Z"
+    },
+    {
+      "name": "Одежда",
+      "createdAt": "2026-12-28T15:35:58.715Z"
+    },
+    {
+      "name": "Аксессуары",
+      "createdAt": "2026-12-28T15:35:58.715Z"
+    }
+  ],
+  "products": [
+    {
+      "slug": "nike-air-force-1-07-white",
+      "name": "Nike Air Force 1 '07 White",
+      "price": 39,
+      "description": "Replica 1:1\nКультовая модель, с которой началась история баскетбольной классики. Верх из натуральной кожи, перфорация на носке, амортизация Air в пятке и та самая аккуратная посадка.\n\nЧистый белый цвет, который работает с чем угодно: от широких джинсов до спортивных брюк. Каждая пара прошла проверку комплектности и качества перед публикацией.",
+      "category": "Кроссовки",
+      "inStock": true,
+      "isPopular": true,
+      "sizes": [
+        "36",
+        "36.5",
+        "37.5",
+        "38",
+        "38.5",
+        "39",
+        "40",
+        "40.5",
+        "41",
+        "42",
+        "42.5",
+        "43",
+        "44",
+        "45",
+        "46"
+      ],
+      "colors": [],
+      "createdAt": "2026-12-28T13:40:46.715Z",
+      "updatedAt": "2026-12-28T19:40:21.391Z",
+      "images": [
+        {
+          "filename": "f307b66f-94cf-4a18-9a04-9e8930f9fe0b.webp",
+          "cardFilename": "f307b66f-94cf-4a18-9a04-9e8930f9fe0b-card.webp",
+          "width": 1600,
+          "height": 2000,
+          "position": 0,
+          "isMain": true,
+          "createdAt": "2026-12-28T13:40:46.715Z"
+        },
+        {
+          "filename": "685f6005-b4d3-4259-8339-1815e7dbac8b.webp",
+          "cardFilename": "685f6005-b4d3-4259-8339-1815e7dbac8b-card.webp",
+          "width": 1600,
+          "height": 2000,
+          "position": 1,
+          "isMain": false,
+          "createdAt": "2026-12-28T13:40:46.715Z"
+        },
+        {
+          "filename": "16191e21-b6f2-4b64-8d6d-2ebd49a8c16d.webp",
+          "cardFilename": "16191e21-b6f2-4b64-8d6d-2ebd49a8c16d-card.webp",
+          "width": 1600,
+          "height": 2000,
+          "position": 2,
+          "isMain": false,
+          "createdAt": "2026-12-28T13:40:46.715Z"
+        },
+        {
+          "filename": "d097ff63-9f72-4e95-a892-28e8931d92ae.webp",
+          "cardFilename": "d097ff63-9f72-4e95-a892-28e8931d92ae-card.webp",
+          "width": 1600,
+          "height": 2000,
+          "position": 3,
+          "isMain": false,
+          "createdAt": "2026-12-28T13:40:46.715Z"
+        },
+        {
+          "filename": "48f49cee-0724-4170-b418-16ac43e823f9.webp",
+          "cardFilename": "48f49cee-0724-4170-b418-16ac43e823f9-card.webp",
+          "width": 1600,
+          "height": 2000,
+          "position": 4,
+          "isMain": false,
+          "createdAt": "2026-12-28T13:40:46.715Z"
+        },
+        {
+          "filename": "43e7db53-efd8-47bb-abd8-d9ebf297fc80.webp",
+          "cardFilename": "43e7db53-efd8-47bb-abd8-d9ebf297fc80-card.webp",
+          "width": 1600,
+          "height": 2000,
+          "position": 5,
+          "isMain": false,
+          "createdAt": "2026-12-28T13:40:46.715Z"
+        },
+        {
+          "filename": "7381e7fd-e5ae-4568-abbd-47f0dd61fa0e.webp",
+          "cardFilename": "7381e7fd-e5ae-4568-abbd-47f0dd61fa0e-card.webp",
+          "width": 1600,
+          "height": 2000,
+          "position": 6,
+          "isMain": false,
+          "createdAt": "2026-12-28T13:40:46.715Z"
+        },
+        {
+          "filename": "47fb7897-d641-4581-ac45-c1fe1e110e6c.webp",
+          "cardFilename": "47fb7897-d641-4581-ac45-c1fe1e110e6c-card.webp",
+          "width": 1600,
+          "height": 2000,
+          "position": 7,
+          "isMain": false,
+          "createdAt": "2026-12-28T13:40:46.715Z"
+        },
+        {
+          "filename": "150f3f58-ebeb-433b-a9ae-5e685a2b8859.webp",
+          "cardFilename": "150f3f58-ebeb-433b-a9ae-5e685a2b8859-card.webp",
+          "width": 1600,
+          "height": 2000,
+          "position": 8,
+          "isMain": false,
+          "createdAt": "2026-12-28T13:40:46.715Z"
+        }
+      ]
+    },
+    {
+      "slug": "nike-air-max-1-university-red",
+      "name": "Louis Vuitton Damier Beanie",
+      "price": 29,
+      "description": "Replica 1:1\nТоповая база на осень и зиму. Плотная вязка, фирменный принт в клетку, аккуратный металлический логотип спереди. Сидит ровно и не теряет форму.\nКачество: топ, плотный мягкий материал, не колется.\nПосадка: универсальная, с отворотом.\nЦвета в наличии: черный/серый, коричневый, синий, темно-синий, серый.",
+      "category": "Аксессуары",
+      "inStock": true,
+      "isPopular": true,
+      "sizes": [],
+      "colors": [],
+      "createdAt": "2026-12-27T17:59:58.715Z",
+      "updatedAt": "2026-12-28T20:25:57.681Z",
+      "images": [
+        {
+          "filename": "c18667ed-0ecd-48aa-ab58-2f9f6a39f2c6.webp",
+          "cardFilename": "c18667ed-0ecd-48aa-ab58-2f9f6a39f2c6-card.webp",
+          "width": 655,
+          "height": 610,
+          "position": 0,
+          "isMain": true,
+          "createdAt": "2026-12-28T20:24:30.092Z"
+        },
+        {
+          "filename": "0ddae800-205a-491d-b02e-fdfb009f93dc.webp",
+          "cardFilename": "0ddae800-205a-491d-b02e-fdfb009f93dc-card.webp",
+          "width": 1000,
+          "height": 1000,
+          "position": 1,
+          "isMain": false,
+          "createdAt": "2026-12-28T20:25:44.073Z"
+        },
+        {
+          "filename": "4916090b-6f29-450a-ba79-b32682b90cee.webp",
+          "cardFilename": "4916090b-6f29-450a-ba79-b32682b90cee-card.webp",
+          "width": 555,
+          "height": 623,
+          "position": 2,
+          "isMain": false,
+          "createdAt": "2026-12-28T20:25:44.073Z"
+        },
+        {
+          "filename": "d3d34060-31ed-41c1-a9a1-28c8001d07fc.webp",
+          "cardFilename": "d3d34060-31ed-41c1-a9a1-28c8001d07fc-card.webp",
+          "width": 539,
+          "height": 628,
+          "position": 3,
+          "isMain": false,
+          "createdAt": "2026-12-28T20:25:44.073Z"
+        },
+        {
+          "filename": "4cea4552-ac8f-40fc-b963-a8c606f69549.webp",
+          "cardFilename": "4cea4552-ac8f-40fc-b963-a8c606f69549-card.webp",
+          "width": 588,
+          "height": 634,
+          "position": 4,
+          "isMain": false,
+          "createdAt": "2026-12-28T20:25:44.073Z"
+        },
+        {
+          "filename": "b9578682-3255-49bd-b758-baf101de15c4.webp",
+          "cardFilename": "b9578682-3255-49bd-b758-baf101de15c4-card.webp",
+          "width": 563,
+          "height": 631,
+          "position": 5,
+          "isMain": false,
+          "createdAt": "2026-12-28T20:25:44.073Z"
+        },
+        {
+          "filename": "dd6d2a6e-d87e-49d7-ba65-f2e64fb16648.webp",
+          "cardFilename": "dd6d2a6e-d87e-49d7-ba65-f2e64fb16648-card.webp",
+          "width": 1074,
+          "height": 1074,
+          "position": 6,
+          "isMain": false,
+          "createdAt": "2026-12-28T20:25:44.073Z"
+        },
+        {
+          "filename": "d1f01009-c22d-4872-b455-582d1eace28d.webp",
+          "cardFilename": "d1f01009-c22d-4872-b455-582d1eace28d-card.webp",
+          "width": 1440,
+          "height": 1920,
+          "position": 7,
+          "isMain": false,
+          "createdAt": "2026-12-28T20:25:44.073Z"
+        },
+        {
+          "filename": "6c1368ae-59ad-4e88-8d12-544bb0b4f05d.webp",
+          "cardFilename": "6c1368ae-59ad-4e88-8d12-544bb0b4f05d-card.webp",
+          "width": 1440,
+          "height": 1920,
+          "position": 8,
+          "isMain": false,
+          "createdAt": "2026-12-28T20:25:44.073Z"
+        }
+      ]
+    },
+    {
+      "slug": "nike-air-force-1-07-wheat",
+      "name": "Nike Air Max Plus Tn Triple Black",
+      "price": 69,
+      "description": "Replica 1:1\nКультовая модель в полном черном цвете. Сетчатый верх с фирменными глянцевыми вставками и подошва с баллонами Air — выглядят агрессивно и подходят под любой аутфит.\nКачество: топ, плотная фиксация стопы, аккуратная проклейка без следов клея.\nПодошва: удобная амортизация на каждый день, износостойкий протектор.",
+      "category": "Кроссовки",
+      "inStock": true,
+      "isPopular": false,
+      "sizes": [
+        "36",
+        "37.5",
+        "38",
+        "39",
+        "40",
+        "41",
+        "42",
+        "43",
+        "44",
+        "45",
+        "46"
+      ],
+      "colors": [],
+      "createdAt": "2026-12-26T20:23:58.715Z",
+      "updatedAt": "2026-12-28T19:55:27.478Z",
+      "images": [
+        {
+          "filename": "fdc8ec4d-37fc-4e38-b9b0-304be1e0ec13.webp",
+          "cardFilename": "fdc8ec4d-37fc-4e38-b9b0-304be1e0ec13-card.webp",
+          "width": 640,
+          "height": 427,
+          "position": 0,
+          "isMain": false,
+          "createdAt": "2026-12-28T19:55:27.478Z"
+        },
+        {
+          "filename": "b32873a2-0853-4cf3-889e-951163e7ee01.webp",
+          "cardFilename": "b32873a2-0853-4cf3-889e-951163e7ee01-card.webp",
+          "width": 640,
+          "height": 427,
+          "position": 1,
+          "isMain": false,
+          "createdAt": "2026-12-28T19:55:27.478Z"
+        },
+        {
+          "filename": "6a8536e1-042e-43b4-82a9-1b5959ea0480.webp",
+          "cardFilename": "6a8536e1-042e-43b4-82a9-1b5959ea0480-card.webp",
+          "width": 640,
+          "height": 427,
+          "position": 2,
+          "isMain": false,
+          "createdAt": "2026-12-28T19:55:27.478Z"
+        },
+        {
+          "filename": "ac57cc3c-a353-4b6e-b248-c560f578f814.webp",
+          "cardFilename": "ac57cc3c-a353-4b6e-b248-c560f578f814-card.webp",
+          "width": 640,
+          "height": 427,
+          "position": 3,
+          "isMain": false,
+          "createdAt": "2026-12-28T19:55:27.478Z"
+        },
+        {
+          "filename": "86b9f8f9-6dd9-4287-9040-77c2231c022f.webp",
+          "cardFilename": "86b9f8f9-6dd9-4287-9040-77c2231c022f-card.webp",
+          "width": 640,
+          "height": 427,
+          "position": 4,
+          "isMain": false,
+          "createdAt": "2026-12-28T19:55:27.478Z"
+        },
+        {
+          "filename": "c2c3e4df-5e12-4260-baad-579ba6b15d05.webp",
+          "cardFilename": "c2c3e4df-5e12-4260-baad-579ba6b15d05-card.webp",
+          "width": 640,
+          "height": 427,
+          "position": 5,
+          "isMain": false,
+          "createdAt": "2026-12-28T19:55:27.478Z"
+        },
+        {
+          "filename": "aa2db787-4ed7-4ed8-8192-f1b3d2816d59.webp",
+          "cardFilename": "aa2db787-4ed7-4ed8-8192-f1b3d2816d59-card.webp",
+          "width": 640,
+          "height": 427,
+          "position": 6,
+          "isMain": false,
+          "createdAt": "2026-12-28T19:55:27.478Z"
+        },
+        {
+          "filename": "27d8404b-b3b3-413b-a925-7a74160ced54.webp",
+          "cardFilename": "27d8404b-b3b3-413b-a925-7a74160ced54-card.webp",
+          "width": 640,
+          "height": 427,
+          "position": 7,
+          "isMain": false,
+          "createdAt": "2026-12-28T19:55:27.478Z"
+        },
+        {
+          "filename": "37346221-1660-4498-8404-bbe0590d7f7b.webp",
+          "cardFilename": "37346221-1660-4498-8404-bbe0590d7f7b-card.webp",
+          "width": 640,
+          "height": 427,
+          "position": 8,
+          "isMain": true,
+          "createdAt": "2026-12-28T19:55:27.478Z"
+        }
+      ]
+    },
+    {
+      "slug": "hudi-steal-this-essential",
+      "name": "Nike Tech Fleese",
+      "price": 59,
+      "description": "Replica 1:1\nХит и самая ходовая база в уличном стиле. В комплект входят зип-худи с капюшоном и джоггеры в фирменном крое — смотрится дорого и отлично сидит по фигуре.\nКачество: топ, плотный и мягкий материал, ровные швы, фирменные бирки и фурнитура.\nПосадка: удобная, не сковывает движения, хорошо держит форму после стирки.",
+      "category": "Одежда",
+      "inStock": true,
+      "isPopular": true,
+      "sizes": [
+        "S",
+        "M",
+        "L",
+        "XL"
+      ],
+      "colors": [],
+      "createdAt": "2026-12-25T22:47:58.715Z",
+      "updatedAt": "2026-12-28T20:27:16.413Z",
+      "images": [
+        {
+          "filename": "c3976335-02e9-409c-8ec6-7327d59a8fee.webp",
+          "cardFilename": "c3976335-02e9-409c-8ec6-7327d59a8fee-card.webp",
+          "width": 400,
+          "height": 400,
+          "position": 0,
+          "isMain": false,
+          "createdAt": "2026-12-28T20:01:33.081Z"
+        },
+        {
+          "filename": "6f23cfd9-416b-4c58-a5e8-6dbc1b5a5d99.webp",
+          "cardFilename": "6f23cfd9-416b-4c58-a5e8-6dbc1b5a5d99-card.webp",
+          "width": 400,
+          "height": 401,
+          "position": 1,
+          "isMain": false,
+          "createdAt": "2026-12-28T20:01:33.081Z"
+        },
+        {
+          "filename": "c921c2ac-5ea4-476c-bb58-9ffb4eaea150.webp",
+          "cardFilename": "c921c2ac-5ea4-476c-bb58-9ffb4eaea150-card.webp",
+          "width": 400,
+          "height": 401,
+          "position": 2,
+          "isMain": false,
+          "createdAt": "2026-12-28T20:01:33.081Z"
+        },
+        {
+          "filename": "db4099c6-1d71-417b-aa20-c6e1fd1b0756.webp",
+          "cardFilename": "db4099c6-1d71-417b-aa20-c6e1fd1b0756-card.webp",
+          "width": 400,
+          "height": 400,
+          "position": 3,
+          "isMain": false,
+          "createdAt": "2026-12-28T20:01:33.081Z"
+        },
+        {
+          "filename": "0c06f8e2-8a8d-4827-8171-47dad3a1c1b7.webp",
+          "cardFilename": "0c06f8e2-8a8d-4827-8171-47dad3a1c1b7-card.webp",
+          "width": 400,
+          "height": 400,
+          "position": 4,
+          "isMain": false,
+          "createdAt": "2026-12-28T20:01:33.081Z"
+        },
+        {
+          "filename": "d920e5ae-d02e-43a5-b523-1d30112056c9.webp",
+          "cardFilename": "d920e5ae-d02e-43a5-b523-1d30112056c9-card.webp",
+          "width": 400,
+          "height": 400,
+          "position": 5,
+          "isMain": false,
+          "createdAt": "2026-12-28T20:01:33.081Z"
+        },
+        {
+          "filename": "9ecdb37e-dc7e-4c50-b843-c76d7037a87f.webp",
+          "cardFilename": "9ecdb37e-dc7e-4c50-b843-c76d7037a87f-card.webp",
+          "width": 400,
+          "height": 400,
+          "position": 6,
+          "isMain": false,
+          "createdAt": "2026-12-28T20:01:33.081Z"
+        },
+        {
+          "filename": "606d2071-952c-4a3e-bdb6-03f92595a648.webp",
+          "cardFilename": "606d2071-952c-4a3e-bdb6-03f92595a648-card.webp",
+          "width": 400,
+          "height": 480,
+          "position": 7,
+          "isMain": true,
+          "createdAt": "2026-12-28T20:01:33.081Z"
+        }
+      ]
+    },
+    {
+      "slug": "futbolka-steal-this-original",
+      "name": "Goyard Saint-Sulpice",
+      "price": 25,
+      "description": "Компактный и стильный картхолдер на каждый день. Фирменный принт, тонкий профиль — легко помещается в любой карман, не топорщится и вмещает всё необходимое (карты + наличку в средний отсек).\nКачество: топ, плотный износостойкий материал, аккуратные ровные швы и четкий принт.\nКомплектация: коробка, желтый пыльник, фирменная карточка.",
+      "category": "Аксессуары",
+      "inStock": true,
+      "isPopular": false,
+      "sizes": [],
+      "colors": [],
+      "createdAt": "2026-12-24T01:11:58.715Z",
+      "updatedAt": "2026-12-28T20:58:50.381Z",
+      "images": [
+        {
+          "filename": "fb542e18-5c2e-4f5d-85d6-3e4546255f5a.webp",
+          "cardFilename": "fb542e18-5c2e-4f5d-85d6-3e4546255f5a-card.webp",
+          "width": 1440,
+          "height": 1598,
+          "position": 0,
+          "isMain": true,
+          "createdAt": "2026-12-28T20:19:06.440Z"
+        },
+        {
+          "filename": "bf067a39-628f-463b-a909-c85e305dee49.webp",
+          "cardFilename": "bf067a39-628f-463b-a909-c85e305dee49-card.webp",
+          "width": 400,
+          "height": 400,
+          "position": 1,
+          "isMain": false,
+          "createdAt": "2026-12-28T20:19:06.440Z"
+        },
+        {
+          "filename": "4b485f03-2667-4651-920c-2ef964069e27.webp",
+          "cardFilename": "4b485f03-2667-4651-920c-2ef964069e27-card.webp",
+          "width": 400,
+          "height": 400,
+          "position": 2,
+          "isMain": false,
+          "createdAt": "2026-12-28T20:19:06.440Z"
+        },
+        {
+          "filename": "6b2d1908-c744-44b7-89e2-aee342e4b53d.webp",
+          "cardFilename": "6b2d1908-c744-44b7-89e2-aee342e4b53d-card.webp",
+          "width": 400,
+          "height": 400,
+          "position": 3,
+          "isMain": false,
+          "createdAt": "2026-12-28T20:19:06.440Z"
+        },
+        {
+          "filename": "fed7aa49-de05-4492-b245-35c03357816f.webp",
+          "cardFilename": "fed7aa49-de05-4492-b245-35c03357816f-card.webp",
+          "width": 400,
+          "height": 400,
+          "position": 4,
+          "isMain": false,
+          "createdAt": "2026-12-28T20:19:06.440Z"
+        },
+        {
+          "filename": "2ca37e64-bdfa-4469-ae2b-1fd018ce2c14.webp",
+          "cardFilename": "2ca37e64-bdfa-4469-ae2b-1fd018ce2c14-card.webp",
+          "width": 400,
+          "height": 400,
+          "position": 5,
+          "isMain": false,
+          "createdAt": "2026-12-28T20:19:06.440Z"
+        },
+        {
+          "filename": "eb0d5a60-f63b-45ca-ade2-f4105f8052cc.webp",
+          "cardFilename": "eb0d5a60-f63b-45ca-ade2-f4105f8052cc-card.webp",
+          "width": 400,
+          "height": 400,
+          "position": 6,
+          "isMain": false,
+          "createdAt": "2026-12-28T20:19:06.440Z"
+        },
+        {
+          "filename": "cf0d9d23-9f26-4694-940d-e4c9d79c2e3f.webp",
+          "cardFilename": "cf0d9d23-9f26-4694-940d-e4c9d79c2e3f-card.webp",
+          "width": 400,
+          "height": 400,
+          "position": 7,
+          "isMain": false,
+          "createdAt": "2026-12-28T20:19:06.440Z"
+        },
+        {
+          "filename": "6fd62e36-8cd9-4b8c-9599-fdefc70795d7.webp",
+          "cardFilename": "6fd62e36-8cd9-4b8c-9599-fdefc70795d7-card.webp",
+          "width": 800,
+          "height": 800,
+          "position": 8,
+          "isMain": false,
+          "createdAt": "2026-12-28T20:19:06.440Z"
+        },
+        {
+          "filename": "fdc0b23d-a6ca-455d-b3b4-a0317f02d97c.webp",
+          "cardFilename": "fdc0b23d-a6ca-455d-b3b4-a0317f02d97c-card.webp",
+          "width": 1600,
+          "height": 1600,
+          "position": 9,
+          "isMain": false,
+          "createdAt": "2026-12-28T20:19:06.440Z"
+        },
+        {
+          "filename": "3873ea0d-cdbb-462f-aa98-7b0ed3a6bc6c.webp",
+          "cardFilename": "3873ea0d-cdbb-462f-aa98-7b0ed3a6bc6c-card.webp",
+          "width": 400,
+          "height": 400,
+          "position": 10,
+          "isMain": false,
+          "createdAt": "2026-12-28T20:19:06.440Z"
+        },
+        {
+          "filename": "32052188-f2d7-4b4f-ba65-c8ea56b37575.webp",
+          "cardFilename": "32052188-f2d7-4b4f-ba65-c8ea56b37575-card.webp",
+          "width": 400,
+          "height": 400,
+          "position": 11,
+          "isMain": false,
+          "createdAt": "2026-12-28T20:19:06.440Z"
+        }
+      ]
+    },
+    {
+      "slug": "ryukzak-padded-navy",
+      "name": "Adidas Campus 00s",
+      "price": 45,
+      "description": "Replica 1:1\nУниверсальная база в стиле нулевых на каждый день. Замшевый верх в чёрном цвете, контрастные белые полосы, толстые шнурки и резиновая подошва с карамельным кантом.\nКачество: топ, плотная замша, ровная прострочка и аккуратная геометрия силуэта.\nПосадка: мягкий язычок и воротник, комфортно сидят на ноге с широкими или базовыми штанами.",
+      "category": "Аксессуары",
+      "inStock": true,
+      "isPopular": true,
+      "sizes": [
+        "36",
+        "36.5",
+        "37.5",
+        "38",
+        "38.5",
+        "39",
+        "40",
+        "40.5",
+        "41",
+        "42",
+        "42.5",
+        "43",
+        "44",
+        "45",
+        "46"
+      ],
+      "colors": [],
+      "createdAt": "2026-12-23T05:59:58.715Z",
+      "updatedAt": "2026-12-28T20:59:14.666Z",
+      "images": [
+        {
+          "filename": "5657f2c6-b51f-4190-af27-51069b4ded28.webp",
+          "cardFilename": "5657f2c6-b51f-4190-af27-51069b4ded28-card.webp",
+          "width": 640,
+          "height": 853,
+          "position": 0,
+          "isMain": true,
+          "createdAt": "2026-12-28T20:31:33.566Z"
+        },
+        {
+          "filename": "6ff1be92-e7b1-4a8e-b859-53c4e5e3f437.webp",
+          "cardFilename": "6ff1be92-e7b1-4a8e-b859-53c4e5e3f437-card.webp",
+          "width": 640,
+          "height": 853,
+          "position": 1,
+          "isMain": false,
+          "createdAt": "2026-12-28T20:31:33.566Z"
+        },
+        {
+          "filename": "81938016-da0b-4181-aa90-767ac32764c5.webp",
+          "cardFilename": "81938016-da0b-4181-aa90-767ac32764c5-card.webp",
+          "width": 640,
+          "height": 853,
+          "position": 2,
+          "isMain": false,
+          "createdAt": "2026-12-28T20:31:33.566Z"
+        },
+        {
+          "filename": "4da4f216-af2c-413a-8862-2deb08ebe5bc.webp",
+          "cardFilename": "4da4f216-af2c-413a-8862-2deb08ebe5bc-card.webp",
+          "width": 640,
+          "height": 853,
+          "position": 3,
+          "isMain": false,
+          "createdAt": "2026-12-28T20:31:33.566Z"
+        },
+        {
+          "filename": "48d0df39-2721-43d2-a38b-b4f3a7096310.webp",
+          "cardFilename": "48d0df39-2721-43d2-a38b-b4f3a7096310-card.webp",
+          "width": 640,
+          "height": 427,
+          "position": 4,
+          "isMain": false,
+          "createdAt": "2026-12-28T20:31:33.566Z"
+        },
+        {
+          "filename": "bc3042bc-7731-4106-b11a-c8d1eb20d5ba.webp",
+          "cardFilename": "bc3042bc-7731-4106-b11a-c8d1eb20d5ba-card.webp",
+          "width": 640,
+          "height": 427,
+          "position": 5,
+          "isMain": false,
+          "createdAt": "2026-12-28T20:31:33.566Z"
+        },
+        {
+          "filename": "3a6f0494-f29e-43af-8e71-8f60cfc2b51f.webp",
+          "cardFilename": "3a6f0494-f29e-43af-8e71-8f60cfc2b51f-card.webp",
+          "width": 640,
+          "height": 427,
+          "position": 6,
+          "isMain": false,
+          "createdAt": "2026-12-28T20:31:33.566Z"
+        },
+        {
+          "filename": "26747dd6-899f-4fb7-99db-fd1aa9375525.webp",
+          "cardFilename": "26747dd6-899f-4fb7-99db-fd1aa9375525-card.webp",
+          "width": 640,
+          "height": 427,
+          "position": 7,
+          "isMain": false,
+          "createdAt": "2026-12-28T20:31:33.566Z"
+        },
+        {
+          "filename": "dd23524e-ccb2-49eb-a779-5e600fcb8dae.webp",
+          "cardFilename": "dd23524e-ccb2-49eb-a779-5e600fcb8dae-card.webp",
+          "width": 640,
+          "height": 427,
+          "position": 8,
+          "isMain": false,
+          "createdAt": "2026-12-28T20:31:33.566Z"
+        },
+        {
+          "filename": "580b8125-5f98-4f6e-942a-0856531bf320.webp",
+          "cardFilename": "580b8125-5f98-4f6e-942a-0856531bf320-card.webp",
+          "width": 640,
+          "height": 427,
+          "position": 9,
+          "isMain": false,
+          "createdAt": "2026-12-28T20:31:33.566Z"
+        },
+        {
+          "filename": "cf8b17c5-ce92-4e5a-bdce-70ae921f8741.webp",
+          "cardFilename": "cf8b17c5-ce92-4e5a-bdce-70ae921f8741-card.webp",
+          "width": 640,
+          "height": 427,
+          "position": 10,
+          "isMain": false,
+          "createdAt": "2026-12-28T20:31:33.566Z"
+        },
+        {
+          "filename": "e8a68c13-14d7-43c8-ba60-ae4df688dc7e.webp",
+          "cardFilename": "e8a68c13-14d7-43c8-ba60-ae4df688dc7e-card.webp",
+          "width": 640,
+          "height": 427,
+          "position": 11,
+          "isMain": false,
+          "createdAt": "2026-12-28T20:31:33.566Z"
+        }
+      ]
+    },
+    {
+      "slug": "kepka-classic-white",
+      "name": "Denim Tears hoodie",
+      "price": 39,
+      "description": "Replica 1:1\nОдно из самых хайповых худи в уличном стиле. Чёрная база с фирменным объёмным принтом (хлопковые венки) по всей поверхности — сразу цепляет взгляд и легко сочетается с любыми штанами или джинсами.\nКачество: топ, плотный хлопок, чёткий пуфф-принт, который не трескается и не облезает после стирки.\nПосадка: свободная оверсайз-посадка, хорошо держит форму.",
+      "category": "Одежда",
+      "inStock": true,
+      "isPopular": false,
+      "sizes": [
+        "S",
+        "M",
+        "L",
+        "XL"
+      ],
+      "colors": [],
+      "createdAt": "2026-12-22T10:47:58.715Z",
+      "updatedAt": "2026-12-28T20:39:25.244Z",
+      "images": [
+        {
+          "filename": "b591a96a-08bd-4064-b681-d67fd5ab798e.webp",
+          "cardFilename": "b591a96a-08bd-4064-b681-d67fd5ab798e-card.webp",
+          "width": 1280,
+          "height": 1280,
+          "position": 0,
+          "isMain": true,
+          "createdAt": "2026-12-28T20:37:11.410Z"
+        },
+        {
+          "filename": "4939f8a5-3ea2-45e6-9e02-dbbcaebb01fe.webp",
+          "cardFilename": "4939f8a5-3ea2-45e6-9e02-dbbcaebb01fe-card.webp",
+          "width": 1280,
+          "height": 1280,
+          "position": 1,
+          "isMain": false,
+          "createdAt": "2026-12-28T20:37:11.410Z"
+        },
+        {
+          "filename": "25f2897a-e7e9-4619-b821-3f9fc39c06df.webp",
+          "cardFilename": "25f2897a-e7e9-4619-b821-3f9fc39c06df-card.webp",
+          "width": 1280,
+          "height": 1280,
+          "position": 2,
+          "isMain": false,
+          "createdAt": "2026-12-28T20:37:11.410Z"
+        },
+        {
+          "filename": "30a2e5b2-9696-4258-9c80-a80c9fe21e23.webp",
+          "cardFilename": "30a2e5b2-9696-4258-9c80-a80c9fe21e23-card.webp",
+          "width": 1280,
+          "height": 1280,
+          "position": 3,
+          "isMain": false,
+          "createdAt": "2026-12-28T20:37:11.410Z"
+        },
+        {
+          "filename": "e491773d-68c0-4d78-a53a-437450883c28.webp",
+          "cardFilename": "e491773d-68c0-4d78-a53a-437450883c28-card.webp",
+          "width": 400,
+          "height": 400,
+          "position": 4,
+          "isMain": false,
+          "createdAt": "2026-12-28T20:37:11.410Z"
+        },
+        {
+          "filename": "2ba8353e-c6df-4fbe-94f5-b19e11e80ee1.webp",
+          "cardFilename": "2ba8353e-c6df-4fbe-94f5-b19e11e80ee1-card.webp",
+          "width": 400,
+          "height": 400,
+          "position": 5,
+          "isMain": false,
+          "createdAt": "2026-12-28T20:37:11.410Z"
+        },
+        {
+          "filename": "79e8c86a-864b-4d08-81c7-ca2b1c7dbea6.webp",
+          "cardFilename": "79e8c86a-864b-4d08-81c7-ca2b1c7dbea6-card.webp",
+          "width": 1280,
+          "height": 1280,
+          "position": 6,
+          "isMain": false,
+          "createdAt": "2026-12-28T20:37:11.410Z"
+        },
+        {
+          "filename": "444594b4-39e1-40e4-a9b9-2b6dfe1e6594.webp",
+          "cardFilename": "444594b4-39e1-40e4-a9b9-2b6dfe1e6594-card.webp",
+          "width": 1280,
+          "height": 1280,
+          "position": 7,
+          "isMain": false,
+          "createdAt": "2026-12-28T20:37:11.410Z"
+        },
+        {
+          "filename": "93058e30-3016-460d-a84a-13cb90f69bea.webp",
+          "cardFilename": "93058e30-3016-460d-a84a-13cb90f69bea-card.webp",
+          "width": 400,
+          "height": 400,
+          "position": 8,
+          "isMain": false,
+          "createdAt": "2026-12-28T20:37:11.410Z"
+        },
+        {
+          "filename": "b61e3473-fc93-4041-a5c0-31a9d3f8b677.webp",
+          "cardFilename": "b61e3473-fc93-4041-a5c0-31a9d3f8b677-card.webp",
+          "width": 1280,
+          "height": 1280,
+          "position": 9,
+          "isMain": false,
+          "createdAt": "2026-12-28T20:37:11.410Z"
+        },
+        {
+          "filename": "a378e362-4907-42ca-9651-265e12ed294d.webp",
+          "cardFilename": "a378e362-4907-42ca-9651-265e12ed294d-card.webp",
+          "width": 400,
+          "height": 400,
+          "position": 10,
+          "isMain": false,
+          "createdAt": "2026-12-28T20:37:11.410Z"
+        },
+        {
+          "filename": "8084267f-238c-449b-8b8f-cea0731b6b2e.webp",
+          "cardFilename": "8084267f-238c-449b-8b8f-cea0731b6b2e-card.webp",
+          "width": 400,
+          "height": 400,
+          "position": 11,
+          "isMain": false,
+          "createdAt": "2026-12-28T20:37:11.410Z"
+        }
+      ]
+    },
+    {
+      "slug": "karhu-fusion-2-0",
+      "name": "Nike Shox TL Triple Black",
+      "price": 59,
+      "description": "Replica 1:1\nХайповый агрессивный силуэт, который сейчас на пике трендов. Полностью чёрная расцветка с глянцевым каркасом и фирменной подошвой на пружинах по всей длине — выглядят массивно и дорого, идеально залетают под любые широкие штаны или карго.\nКачество: топ, плотная сетка, ровные глянцевые накладки, аккуратная сборка и проклейка.\nПодошва: фирменная амортизация Shox, прочная и износостойкая",
+      "category": "Кроссовки",
+      "inStock": true,
+      "isPopular": true,
+      "sizes": [
+        "36",
+        "36.5",
+        "37.5",
+        "38",
+        "38.5",
+        "39",
+        "40",
+        "40.5",
+        "41",
+        "42",
+        "42.5",
+        "43",
+        "44",
+        "45",
+        "46"
+      ],
+      "colors": [],
+      "createdAt": "2026-12-21T10:47:58.715Z",
+      "updatedAt": "2026-12-28T20:50:33.549Z",
+      "images": [
+        {
+          "filename": "6a0f6d94-c623-4047-a891-fabb1b698607.webp",
+          "cardFilename": "6a0f6d94-c623-4047-a891-fabb1b698607-card.webp",
+          "width": 640,
+          "height": 427,
+          "position": 0,
+          "isMain": true,
+          "createdAt": "2026-12-28T20:49:24.344Z"
+        },
+        {
+          "filename": "c21eb39a-44f4-4e03-84ad-251b6512c48b.webp",
+          "cardFilename": "c21eb39a-44f4-4e03-84ad-251b6512c48b-card.webp",
+          "width": 491,
+          "height": 321,
+          "position": 1,
+          "isMain": false,
+          "createdAt": "2026-12-28T20:49:24.344Z"
+        },
+        {
+          "filename": "0b6d46ec-94e1-4509-b015-e191bfcb72a6.webp",
+          "cardFilename": "0b6d46ec-94e1-4509-b015-e191bfcb72a6-card.webp",
+          "width": 531,
+          "height": 307,
+          "position": 2,
+          "isMain": false,
+          "createdAt": "2026-12-28T20:49:24.344Z"
+        },
+        {
+          "filename": "ef047d3f-b31a-4c3c-b7e0-836553d8d092.webp",
+          "cardFilename": "ef047d3f-b31a-4c3c-b7e0-836553d8d092-card.webp",
+          "width": 472,
+          "height": 293,
+          "position": 3,
+          "isMain": false,
+          "createdAt": "2026-12-28T20:49:24.344Z"
+        },
+        {
+          "filename": "583bdad0-f795-496e-96c7-f23ed5563e47.webp",
+          "cardFilename": "583bdad0-f795-496e-96c7-f23ed5563e47-card.webp",
+          "width": 491,
+          "height": 324,
+          "position": 4,
+          "isMain": false,
+          "createdAt": "2026-12-28T20:49:24.344Z"
+        },
+        {
+          "filename": "b7876694-4163-488a-853c-934647ed88dc.webp",
+          "cardFilename": "b7876694-4163-488a-853c-934647ed88dc-card.webp",
+          "width": 640,
+          "height": 853,
+          "position": 5,
+          "isMain": false,
+          "createdAt": "2026-12-28T20:49:24.344Z"
+        },
+        {
+          "filename": "2b4cefe5-e835-40e8-b976-0af9512a6817.webp",
+          "cardFilename": "2b4cefe5-e835-40e8-b976-0af9512a6817-card.webp",
+          "width": 640,
+          "height": 427,
+          "position": 6,
+          "isMain": false,
+          "createdAt": "2026-12-28T20:49:24.344Z"
+        },
+        {
+          "filename": "3012116b-c8e0-4f52-8db9-19bc78bea137.webp",
+          "cardFilename": "3012116b-c8e0-4f52-8db9-19bc78bea137-card.webp",
+          "width": 640,
+          "height": 427,
+          "position": 7,
+          "isMain": false,
+          "createdAt": "2026-12-28T20:49:24.344Z"
+        },
+        {
+          "filename": "538fa49c-ea85-4e79-8682-a932badf4b5b.webp",
+          "cardFilename": "538fa49c-ea85-4e79-8682-a932badf4b5b-card.webp",
+          "width": 640,
+          "height": 427,
+          "position": 8,
+          "isMain": false,
+          "createdAt": "2026-12-28T20:49:24.344Z"
+        },
+        {
+          "filename": "5f40ceef-376f-4872-a7a3-50f3c45f1d40.webp",
+          "cardFilename": "5f40ceef-376f-4872-a7a3-50f3c45f1d40-card.webp",
+          "width": 640,
+          "height": 427,
+          "position": 9,
+          "isMain": false,
+          "createdAt": "2026-12-28T20:49:24.344Z"
+        },
+        {
+          "filename": "cf5d1512-19c2-4086-81dc-c9dcebedf120.webp",
+          "cardFilename": "cf5d1512-19c2-4086-81dc-c9dcebedf120-card.webp",
+          "width": 640,
+          "height": 427,
+          "position": 10,
+          "isMain": false,
+          "createdAt": "2026-12-28T20:49:24.344Z"
+        },
+        {
+          "filename": "60001d84-4672-485a-b9b9-57eb4872e21e.webp",
+          "cardFilename": "60001d84-4672-485a-b9b9-57eb4872e21e-card.webp",
+          "width": 1080,
+          "height": 720,
+          "position": 11,
+          "isMain": false,
+          "createdAt": "2026-12-28T20:49:24.344Z"
+        }
+      ]
+    },
+    {
+      "slug": "vans-old-skool-burgundy",
+      "name": "Nike Air Max 95",
+      "price": 59,
+      "description": "Классический массивный силуэт с фирменными волнистыми накладками. Градиент из серых и тёмных оттенков легко сочетается с любыми базовыми вещами — от джоггеров до широких джинсов.\nКачество: топ, плотная многослойная конструкция, ровные швы и аккуратная проклейка.\nПодошва: видимые баллоны Air для амортизации и комфорта при ходьбе на каждый день.",
+      "category": "Кроссовки",
+      "inStock": true,
+      "isPopular": true,
+      "sizes": [
+        "36",
+        "36.5",
+        "37.5",
+        "38",
+        "38.5",
+        "39",
+        "40",
+        "40.5",
+        "41",
+        "42",
+        "42.5",
+        "43",
+        "44",
+        "45",
+        "46"
+      ],
+      "colors": [],
+      "createdAt": "2026-12-19T15:35:58.715Z",
+      "updatedAt": "2026-12-28T20:54:57.893Z",
+      "images": [
+        {
+          "filename": "d90753fe-bde7-4590-9a2f-920bf30e10a9.webp",
+          "cardFilename": "d90753fe-bde7-4590-9a2f-920bf30e10a9-card.webp",
+          "width": 640,
+          "height": 427,
+          "position": 0,
+          "isMain": true,
+          "createdAt": "2026-12-28T20:54:57.893Z"
+        },
+        {
+          "filename": "85a6f63e-badb-494e-a3c0-7b0d58896c1c.webp",
+          "cardFilename": "85a6f63e-badb-494e-a3c0-7b0d58896c1c-card.webp",
+          "width": 640,
+          "height": 427,
+          "position": 1,
+          "isMain": false,
+          "createdAt": "2026-12-28T20:54:57.893Z"
+        },
+        {
+          "filename": "cfdfabe1-d790-4014-b08e-394aacdfc40b.webp",
+          "cardFilename": "cfdfabe1-d790-4014-b08e-394aacdfc40b-card.webp",
+          "width": 640,
+          "height": 427,
+          "position": 2,
+          "isMain": false,
+          "createdAt": "2026-12-28T20:54:57.893Z"
+        },
+        {
+          "filename": "977861b3-ab60-47f2-89f7-6eafbd854ed6.webp",
+          "cardFilename": "977861b3-ab60-47f2-89f7-6eafbd854ed6-card.webp",
+          "width": 640,
+          "height": 427,
+          "position": 3,
+          "isMain": false,
+          "createdAt": "2026-12-28T20:54:57.893Z"
+        },
+        {
+          "filename": "4adc9535-e492-4b9c-a60c-e33b290c11cf.webp",
+          "cardFilename": "4adc9535-e492-4b9c-a60c-e33b290c11cf-card.webp",
+          "width": 640,
+          "height": 427,
+          "position": 4,
+          "isMain": false,
+          "createdAt": "2026-12-28T20:54:57.893Z"
+        },
+        {
+          "filename": "b6d26d22-167f-4fee-81cf-afbfaa847773.webp",
+          "cardFilename": "b6d26d22-167f-4fee-81cf-afbfaa847773-card.webp",
+          "width": 640,
+          "height": 427,
+          "position": 5,
+          "isMain": false,
+          "createdAt": "2026-12-28T20:54:57.893Z"
+        },
+        {
+          "filename": "54b50e11-fa37-42c8-bc6d-97e613bfd2b2.webp",
+          "cardFilename": "54b50e11-fa37-42c8-bc6d-97e613bfd2b2-card.webp",
+          "width": 640,
+          "height": 427,
+          "position": 6,
+          "isMain": false,
+          "createdAt": "2026-12-28T20:54:57.893Z"
+        },
+        {
+          "filename": "cdfbef64-529b-4475-83a2-210761da5e3b.webp",
+          "cardFilename": "cdfbef64-529b-4475-83a2-210761da5e3b-card.webp",
+          "width": 640,
+          "height": 427,
+          "position": 7,
+          "isMain": false,
+          "createdAt": "2026-12-28T20:54:57.893Z"
+        },
+        {
+          "filename": "a2fec25d-a9cf-4878-b120-1bf3ee4b7095.webp",
+          "cardFilename": "a2fec25d-a9cf-4878-b120-1bf3ee4b7095-card.webp",
+          "width": 640,
+          "height": 427,
+          "position": 8,
+          "isMain": false,
+          "createdAt": "2026-12-28T20:54:57.893Z"
+        },
+        {
+          "filename": "4363c92b-7b79-40aa-8799-079034e95e07.webp",
+          "cardFilename": "4363c92b-7b79-40aa-8799-079034e95e07-card.webp",
+          "width": 640,
+          "height": 427,
+          "position": 9,
+          "isMain": false,
+          "createdAt": "2026-12-28T20:54:57.893Z"
+        },
+        {
+          "filename": "d28fe300-5ed0-4d7d-84a5-9f5cacf22096.webp",
+          "cardFilename": "d28fe300-5ed0-4d7d-84a5-9f5cacf22096-card.webp",
+          "width": 640,
+          "height": 427,
+          "position": 10,
+          "isMain": false,
+          "createdAt": "2026-12-28T20:54:57.893Z"
+        },
+        {
+          "filename": "60cecbc7-5297-4b15-8303-93b26e022c20.webp",
+          "cardFilename": "60cecbc7-5297-4b15-8303-93b26e022c20-card.webp",
+          "width": 1600,
+          "height": 1067,
+          "position": 11,
+          "isMain": false,
+          "createdAt": "2026-12-28T20:54:57.893Z"
+        }
+      ]
+    },
+    {
+      "slug": "ochki-midnight",
+      "name": "Nike Air Jordan 1 Retro High OG University",
+      "price": 59,
+      "description": "Replica 1:1\nОдна из самых популярных и узнаваемых расцветок единичек. Сочетание небесно-голубого замшевого верха, белой кожи и чёрных акцентов — выглядят свежо и легко дополняют любой повседневный или уличный образ.\nКачество: топ, мягкая гладкая кожа, приятный ворс замши, ровная прострочка и правильная форма задника (песочные часы).\nПодошва: износостойкая резина с фирменной амортизацией Air внутри.",
+      "category": "Кроссовки",
+      "inStock": true,
+      "isPopular": true,
+      "sizes": [
+        "36",
+        "36.5",
+        "37.5",
+        "38",
+        "38.5",
+        "39",
+        "40",
+        "40.5",
+        "41",
+        "42",
+        "42.5",
+        "43",
+        "44",
+        "45",
+        "46"
+      ],
+      "colors": [],
+      "createdAt": "2026-12-18T03:35:58.715Z",
+      "updatedAt": "2026-12-28T21:09:23.678Z",
+      "images": [
+        {
+          "filename": "f6c95374-25bf-43d3-be1b-a0f8c3b6eb6b.webp",
+          "cardFilename": "f6c95374-25bf-43d3-be1b-a0f8c3b6eb6b-card.webp",
+          "width": 1600,
+          "height": 1067,
+          "position": 0,
+          "isMain": true,
+          "createdAt": "2026-12-28T21:09:23.678Z"
+        },
+        {
+          "filename": "96df07f4-c665-45ee-93b3-e37475e86853.webp",
+          "cardFilename": "96df07f4-c665-45ee-93b3-e37475e86853-card.webp",
+          "width": 1600,
+          "height": 1067,
+          "position": 1,
+          "isMain": false,
+          "createdAt": "2026-12-28T21:09:23.678Z"
+        },
+        {
+          "filename": "de45b3bb-9325-4b49-a748-5b01ac37a9c9.webp",
+          "cardFilename": "de45b3bb-9325-4b49-a748-5b01ac37a9c9-card.webp",
+          "width": 1600,
+          "height": 1067,
+          "position": 2,
+          "isMain": false,
+          "createdAt": "2026-12-28T21:09:23.678Z"
+        },
+        {
+          "filename": "03a36703-27e9-4838-854d-3093cd0fd026.webp",
+          "cardFilename": "03a36703-27e9-4838-854d-3093cd0fd026-card.webp",
+          "width": 1600,
+          "height": 1067,
+          "position": 3,
+          "isMain": false,
+          "createdAt": "2026-12-28T21:09:23.678Z"
+        },
+        {
+          "filename": "b3eda6e4-058b-4e68-8a3e-3ab01d5a7043.webp",
+          "cardFilename": "b3eda6e4-058b-4e68-8a3e-3ab01d5a7043-card.webp",
+          "width": 1600,
+          "height": 1067,
+          "position": 4,
+          "isMain": false,
+          "createdAt": "2026-12-28T21:09:23.678Z"
+        },
+        {
+          "filename": "d690cb3f-26b1-47e1-840d-97cdd9c13fa5.webp",
+          "cardFilename": "d690cb3f-26b1-47e1-840d-97cdd9c13fa5-card.webp",
+          "width": 1600,
+          "height": 1067,
+          "position": 5,
+          "isMain": false,
+          "createdAt": "2026-12-28T21:09:23.678Z"
+        },
+        {
+          "filename": "d734b9e0-e816-4f2e-8e92-d751812aaa1d.webp",
+          "cardFilename": "d734b9e0-e816-4f2e-8e92-d751812aaa1d-card.webp",
+          "width": 1600,
+          "height": 1067,
+          "position": 6,
+          "isMain": false,
+          "createdAt": "2026-12-28T21:09:23.678Z"
+        },
+        {
+          "filename": "c6877ad9-5c9b-4ac9-991e-e361b7bbc964.webp",
+          "cardFilename": "c6877ad9-5c9b-4ac9-991e-e361b7bbc964-card.webp",
+          "width": 1600,
+          "height": 1067,
+          "position": 7,
+          "isMain": false,
+          "createdAt": "2026-12-28T21:09:23.678Z"
+        },
+        {
+          "filename": "c083ddff-4802-4174-a7c6-484d6f9e8a18.webp",
+          "cardFilename": "c083ddff-4802-4174-a7c6-484d6f9e8a18-card.webp",
+          "width": 1600,
+          "height": 1067,
+          "position": 8,
+          "isMain": false,
+          "createdAt": "2026-12-28T21:09:23.678Z"
+        },
+        {
+          "filename": "b93956eb-e39a-44b5-8bff-ec37e10f120e.webp",
+          "cardFilename": "b93956eb-e39a-44b5-8bff-ec37e10f120e-card.webp",
+          "width": 1600,
+          "height": 1067,
+          "position": 9,
+          "isMain": false,
+          "createdAt": "2026-12-28T21:09:23.678Z"
+        },
+        {
+          "filename": "a847b302-ccea-47b6-bf0d-7ec2406226ef.webp",
+          "cardFilename": "a847b302-ccea-47b6-bf0d-7ec2406226ef-card.webp",
+          "width": 1600,
+          "height": 1067,
+          "position": 10,
+          "isMain": false,
+          "createdAt": "2026-12-28T21:09:23.678Z"
+        }
+      ]
+    },
+    {
+      "slug": "kozhanaia-kurtka-biker-black",
+      "name": "Ralph Lauren Polo Ing",
+      "price": 29,
+      "description": "Вечная классика, которая всегда в моде. Чёрное базовое поло с фирменным вышитым логотипом на груди — легко собирается в любой образ, от кэжуал до более строгого.\nКачество: топ, плотный дышащий хлопок пике, ровный воротник и аккуратная вышивка.\nПосадка: классическая, хорошо сидит по фигуре и не теряет форму после стирки.",
+      "category": "Одежда",
+      "inStock": true,
+      "isPopular": true,
+      "sizes": [
+        "S",
+        "M",
+        "L",
+        "XL"
+      ],
+      "colors": [],
+      "createdAt": "2026-12-16T05:59:58.715Z",
+      "updatedAt": "2026-12-28T20:44:38.016Z",
+      "images": [
+        {
+          "filename": "058585b8-870e-4e77-9c81-4e09003edeb6.webp",
+          "cardFilename": "058585b8-870e-4e77-9c81-4e09003edeb6-card.webp",
+          "width": 800,
+          "height": 800,
+          "position": 0,
+          "isMain": true,
+          "createdAt": "2026-12-28T20:43:36.524Z"
+        },
+        {
+          "filename": "de0bcd67-1817-44d6-9456-16f917a16ba7.webp",
+          "cardFilename": "de0bcd67-1817-44d6-9456-16f917a16ba7-card.webp",
+          "width": 800,
+          "height": 800,
+          "position": 1,
+          "isMain": false,
+          "createdAt": "2026-12-28T20:43:36.524Z"
+        },
+        {
+          "filename": "4ebe6bcf-a5b7-4e81-a1e1-7526b66cf887.webp",
+          "cardFilename": "4ebe6bcf-a5b7-4e81-a1e1-7526b66cf887-card.webp",
+          "width": 800,
+          "height": 800,
+          "position": 2,
+          "isMain": false,
+          "createdAt": "2026-12-28T20:43:36.524Z"
+        },
+        {
+          "filename": "aae9e2b4-de44-4d10-86ad-e689ab6f2e78.webp",
+          "cardFilename": "aae9e2b4-de44-4d10-86ad-e689ab6f2e78-card.webp",
+          "width": 800,
+          "height": 800,
+          "position": 3,
+          "isMain": false,
+          "createdAt": "2026-12-28T20:43:36.524Z"
+        },
+        {
+          "filename": "aae43b19-a6f3-45ed-b58e-9b0567812c3c.webp",
+          "cardFilename": "aae43b19-a6f3-45ed-b58e-9b0567812c3c-card.webp",
+          "width": 800,
+          "height": 800,
+          "position": 4,
+          "isMain": false,
+          "createdAt": "2026-12-28T20:43:36.524Z"
+        },
+        {
+          "filename": "3077f70e-6e6d-4ac9-a060-fe312bbc4b1d.webp",
+          "cardFilename": "3077f70e-6e6d-4ac9-a060-fe312bbc4b1d-card.webp",
+          "width": 800,
+          "height": 800,
+          "position": 5,
+          "isMain": false,
+          "createdAt": "2026-12-28T20:43:36.524Z"
+        },
+        {
+          "filename": "3a0b7c64-b951-4398-a0af-e7a962d907bd.webp",
+          "cardFilename": "3a0b7c64-b951-4398-a0af-e7a962d907bd-card.webp",
+          "width": 800,
+          "height": 800,
+          "position": 6,
+          "isMain": false,
+          "createdAt": "2026-12-28T20:43:36.524Z"
+        }
+      ]
+    },
+    {
+      "slug": "puma-rs-x-white",
+      "name": "Moncler Logo Swearshirt",
+      "price": 39,
+      "description": "Replica 1:1\nКлассический массивный силуэт с фирменными волнистыми накладками. Градиент из серых и тёмных оттенков легко сочетается с любыми базовыми вещами — от джоггеров до широких джинсов.\nКачество: топ, плотная многослойная конструкция, ровные швы и аккуратная проклейка.\nПодошва: видимые баллоны Air для амортизации и комфорта при ходьбе на каждый день.",
+      "category": "Одежда",
+      "inStock": true,
+      "isPopular": true,
+      "sizes": [
+        "S",
+        "M",
+        "L",
+        "XL"
+      ],
+      "colors": [],
+      "createdAt": "2026-12-13T15:35:58.715Z",
+      "updatedAt": "2026-12-28T21:04:34.082Z",
+      "images": [
+        {
+          "filename": "f1dd9737-5855-4386-b96e-819675a06a6f.webp",
+          "cardFilename": "f1dd9737-5855-4386-b96e-819675a06a6f-card.webp",
+          "width": 800,
+          "height": 800,
+          "position": 0,
+          "isMain": true,
+          "createdAt": "2026-12-28T21:04:34.082Z"
+        },
+        {
+          "filename": "2f1b4452-7630-4c45-984c-db7c67f16556.webp",
+          "cardFilename": "2f1b4452-7630-4c45-984c-db7c67f16556-card.webp",
+          "width": 800,
+          "height": 800,
+          "position": 1,
+          "isMain": false,
+          "createdAt": "2026-12-28T21:04:34.082Z"
+        },
+        {
+          "filename": "569bee76-acce-4e94-8643-3032f6284c07.webp",
+          "cardFilename": "569bee76-acce-4e94-8643-3032f6284c07-card.webp",
+          "width": 1080,
+          "height": 1080,
+          "position": 2,
+          "isMain": false,
+          "createdAt": "2026-12-28T21:04:34.082Z"
+        },
+        {
+          "filename": "a6f960a9-dc29-46c6-bef7-8ca2626851a9.webp",
+          "cardFilename": "a6f960a9-dc29-46c6-bef7-8ca2626851a9-card.webp",
+          "width": 1080,
+          "height": 1080,
+          "position": 3,
+          "isMain": false,
+          "createdAt": "2026-12-28T21:04:34.082Z"
+        },
+        {
+          "filename": "e8e8edbf-d271-40b4-b578-ad93252125b7.webp",
+          "cardFilename": "e8e8edbf-d271-40b4-b578-ad93252125b7-card.webp",
+          "width": 800,
+          "height": 800,
+          "position": 4,
+          "isMain": false,
+          "createdAt": "2026-12-28T21:04:34.082Z"
+        },
+        {
+          "filename": "0b9b25a9-3652-4c09-8ff0-2edba6a90b26.webp",
+          "cardFilename": "0b9b25a9-3652-4c09-8ff0-2edba6a90b26-card.webp",
+          "width": 800,
+          "height": 800,
+          "position": 5,
+          "isMain": false,
+          "createdAt": "2026-12-28T21:04:34.082Z"
+        },
+        {
+          "filename": "2600b8c7-17a4-4457-adce-75ea8d3d2be6.webp",
+          "cardFilename": "2600b8c7-17a4-4457-adce-75ea8d3d2be6-card.webp",
+          "width": 800,
+          "height": 800,
+          "position": 6,
+          "isMain": false,
+          "createdAt": "2026-12-28T21:04:34.082Z"
+        },
+        {
+          "filename": "60d1f80b-2547-4722-a06e-265f40f3d7d9.webp",
+          "cardFilename": "60d1f80b-2547-4722-a06e-265f40f3d7d9-card.webp",
+          "width": 800,
+          "height": 800,
+          "position": 7,
+          "isMain": false,
+          "createdAt": "2026-12-28T21:04:34.082Z"
+        },
+        {
+          "filename": "e683e117-55f2-4288-a4c2-eb78e271750d.webp",
+          "cardFilename": "e683e117-55f2-4288-a4c2-eb78e271750d-card.webp",
+          "width": 800,
+          "height": 800,
+          "position": 8,
+          "isMain": false,
+          "createdAt": "2026-12-28T21:04:34.082Z"
+        },
+        {
+          "filename": "8a0a73c9-18f8-4129-9df4-3c0035dbc0d3.webp",
+          "cardFilename": "8a0a73c9-18f8-4129-9df4-3c0035dbc0d3-card.webp",
+          "width": 800,
+          "height": 800,
+          "position": 9,
+          "isMain": false,
+          "createdAt": "2026-12-28T21:04:34.082Z"
+        },
+        {
+          "filename": "22fded8d-56fe-4676-ab60-584e8d147a1c.webp",
+          "cardFilename": "22fded8d-56fe-4676-ab60-584e8d147a1c-card.webp",
+          "width": 800,
+          "height": 600,
+          "position": 10,
+          "isMain": false,
+          "createdAt": "2026-12-28T21:04:34.082Z"
+        }
+      ]
+    }
+  ]
+}

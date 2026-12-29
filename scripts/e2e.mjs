@@ -1,0 +1,1274 @@
+/**
+ * Сквозной (E2E) тест витрины и админ-панели STEAL this.
+ *
+ * Запускает отдельный сервер на свободном порту с временной базой и папкой загрузок,
+ * поэтому не затрагивает рабочие данные в data/steal.db. Требуется собранный dist/
+ * (npm run test:e2e собирает проект автоматически) и установленный Chromium/Chrome/Edge.
+ */
+import { chromium } from 'playwright-core';
+import sharp from 'sharp';
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import fsp from 'node:fs/promises';
+import net from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const ADMIN_USERNAME = 'admin';
+const ADMIN_PASSWORD = 'E2E-password-123!';
+
+let passed = 0;
+function check(condition, message) {
+  if (!condition) throw new Error(`Проверка не пройдена: ${message}`);
+  passed += 1;
+  console.log(`  ok  ${message}`);
+}
+
+async function step(title, fn) {
+  console.log(`\n== ${title}`);
+  await fn();
+}
+
+function findChrome() {
+  const candidates = [
+    process.env.CHROME_PATH,
+    'C:/Program Files/Google/Chrome/Application/chrome.exe',
+    'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe',
+    'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
+    'C:/Program Files/Microsoft/Edge/Application/msedge.exe',
+    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+    '/usr/bin/google-chrome',
+    '/usr/bin/google-chrome-stable',
+    '/usr/bin/chromium',
+    '/usr/bin/chromium-browser',
+  ].filter(Boolean);
+  const found = candidates.find((candidate) => fs.existsSync(candidate));
+  if (!found) {
+    throw new Error(
+      'Не найден Chrome/Chromium/Edge. Установите браузер или задайте переменную окружения CHROME_PATH.',
+    );
+  }
+  return found;
+}
+
+function getFreePort() {
+  return new Promise((resolve, reject) => {
+    const srv = net.createServer();
+    srv.unref();
+    srv.on('error', reject);
+    srv.listen(0, '127.0.0.1', () => {
+      const { port } = srv.address();
+      srv.close(() => resolve(port));
+    });
+  });
+}
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// ---------- Browser error tracking ----------
+
+const consoleErrors = [];
+const pageErrors = [];
+const badResponses = [];
+
+function instrument(page, label) {
+  page.on('console', (message) => {
+    if (message.type() === 'error') consoleErrors.push(`[${label}] ${message.text()}`);
+  });
+  page.on('pageerror', (error) => pageErrors.push(`[${label}] ${error.message}`));
+  page.on('response', (response) => {
+    if (response.status() >= 400) {
+      badResponses.push({ label, status: response.status(), url: response.url() });
+    }
+  });
+}
+
+/** Runs a UI step during which 401/409/422 responses are expected and must not fail the run. */
+async function tolerateHttpErrors(fn) {
+  const c0 = consoleErrors.length;
+  const b0 = badResponses.length;
+  try {
+    await fn();
+    await sleep(150);
+  } finally {
+    const newConsole = consoleErrors.splice(c0);
+    for (const entry of newConsole) {
+      if (!/status of (401|409|422)\b/.test(entry)) consoleErrors.push(entry);
+    }
+    const newBad = badResponses.splice(b0);
+    for (const entry of newBad) {
+      if (![401, 409, 422].includes(entry.status)) badResponses.push(entry);
+    }
+  }
+}
+
+// ---------- Network helpers (Node side, no browser cookies) ----------
+
+let base = '';
+
+async function apiJson(pathname) {
+  const response = await fetch(base + pathname);
+  const text = await response.text();
+  let data = null;
+  try {
+    data = text ? JSON.parse(text) : null;
+  } catch {
+    data = text;
+  }
+  return { status: response.status, data, headers: response.headers };
+}
+
+async function fetchStatus(pathname) {
+  const response = await fetch(base + pathname);
+  await response.arrayBuffer();
+  return response.status;
+}
+
+function classifyColor(r, g, b) {
+  if (r > 150 && g > 130 && b < 110) return 'yellow';
+  if (r > 150 && g < 120 && b < 120) return 'red';
+  if (b > 140 && r < 120) return 'blue';
+  if (g > 120 && r < 120) return 'green';
+  return 'unknown';
+}
+
+async function imageColor(urlPath) {
+  const response = await fetch(base + urlPath);
+  if (response.status !== 200) return `http-${response.status}`;
+  const buffer = Buffer.from(await response.arrayBuffer());
+  const stats = await sharp(buffer).stats();
+  const [r, g, b] = stats.channels.map((channel) => channel.mean);
+  return classifyColor(r, g, b);
+}
+
+// ---------- Page helpers ----------
+
+const normalize = (text) => (text ?? '').replace(/\s+/g, ' ').trim();
+const parsePrice = (text) => Number(String(text).replace(/\D/g, ''));
+
+async function assertNoOverflow(page, label) {
+  const metrics = await page.evaluate(() => ({
+    scrollWidth: document.documentElement.scrollWidth,
+    clientWidth: document.documentElement.clientWidth,
+  }));
+  check(
+    metrics.scrollWidth <= metrics.clientWidth + 1,
+    `${label}: нет горизонтального переполнения (${metrics.scrollWidth} <= ${metrics.clientWidth})`,
+  );
+}
+
+async function readCards(page, selector = '[data-testid="product-card"]') {
+  return page.$$eval(selector, (cards) =>
+    cards.map((card) => ({
+      href: card.getAttribute('href'),
+      name: card.querySelector('.product-card__name')?.textContent?.trim() ?? '',
+      category: card.querySelector('.product-card__cat')?.textContent?.trim() ?? '',
+      price: card.querySelector('.product-card__price')?.textContent ?? '',
+      images: Array.from(card.querySelectorAll('img')).map((img) => ({
+        src: img.getAttribute('src') ?? '',
+        width: img.naturalWidth,
+      })),
+    })),
+  );
+}
+
+async function waitForCardCount(page, expected, selector = '[data-testid="product-card"]') {
+  await page.waitForFunction(
+    ({ selector: sel, count }) => document.querySelectorAll(sel).length === count,
+    { selector, count: expected },
+  );
+}
+
+async function pdpCounter(page) {
+  const text = await page.locator('.pdp-counter').innerText();
+  return text.replace(/\s+/g, '');
+}
+
+async function waitForCounter(page, expected) {
+  await page.waitForFunction(
+    (value) => (document.querySelector('.pdp-counter')?.textContent ?? '').replace(/\s+/g, '') === value,
+    expected,
+  );
+}
+
+async function waitForSlide(page, expectedSrc) {
+  await page.waitForFunction(
+    (src) => {
+      const img = document.querySelector('.pdp-slide__img');
+      return Boolean(img && img.complete && img.naturalWidth > 0 && img.classList.contains('is-loaded') && img.getAttribute('src') === src);
+    },
+    expectedSrc,
+  );
+}
+
+const adminProductRow = (page, name) =>
+  page.locator('[data-testid="admin-product-row"]').filter({ hasText: name });
+
+const categoryRow = (page, name) =>
+  page.locator('[data-testid="category-row"]').filter({ hasText: name });
+
+async function loginAdmin(page) {
+  await page.goto(`${base}/admin/login`, { waitUntil: 'domcontentloaded' });
+  await page.locator('input[name="username"]').fill(ADMIN_USERNAME);
+  await page.locator('input[name="password"]').fill(ADMIN_PASSWORD);
+  await page.locator('button[type="submit"]').click();
+  await page.waitForURL((url) => url.pathname === '/admin');
+  await page.locator('[data-testid="admin-product-row"]').first().waitFor();
+}
+
+async function swipe(page, selector, direction) {
+  const box = await page.locator(selector).boundingBox();
+  if (!box) throw new Error(`Не найден элемент для свайпа: ${selector}`);
+  const client = await page.context().newCDPSession(page);
+  const y = box.y + box.height / 2;
+  const xStart = direction === 'left' ? box.x + box.width * 0.82 : box.x + box.width * 0.18;
+  const xEnd = direction === 'left' ? box.x + box.width * 0.2 : box.x + box.width * 0.8;
+  const point = (x) => [{ x, y, radiusX: 6, radiusY: 6, force: 1, id: 1 }];
+  await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: point(xStart) });
+  const steps = 9;
+  for (let index = 1; index <= steps; index += 1) {
+    const x = xStart + ((xEnd - xStart) * index) / steps;
+    await client.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: point(x) });
+    await sleep(16);
+  }
+  await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await client.detach();
+}
+
+// ---------- Main ----------
+
+let server = null;
+let browser = null;
+let tmpDir = null;
+let activeBase = '';
+let serverLogs = [];
+
+async function stopServer() {
+  if (!server) return;
+  const child = server;
+  server = null;
+  if (child.exitCode !== null) return;
+  await new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      try {
+        child.kill('SIGKILL');
+      } catch {
+        // already dead
+      }
+      resolve();
+    }, 4000);
+    child.once('exit', () => {
+      clearTimeout(timer);
+      resolve();
+    });
+    try {
+      child.kill();
+    } catch {
+      clearTimeout(timer);
+      resolve();
+    }
+  });
+}
+
+try {
+  if (!fs.existsSync(path.join(ROOT, 'dist', 'index.html'))) {
+    throw new Error('Нет собранного фронтенда (dist/index.html). Сначала выполните: npm run build');
+  }
+
+  tmpDir = await fsp.mkdtemp(path.join(os.tmpdir(), 'steal-this-e2e-'));
+  const assetDir = path.join(tmpDir, 'assets');
+  await fsp.mkdir(assetDir, { recursive: true });
+
+  const port = await getFreePort();
+  base = `http://127.0.0.1:${port}`;
+  activeBase = base;
+
+  const env = {
+    ...process.env,
+    PORT: String(port),
+    NODE_ENV: 'development',
+    DATABASE_PATH: path.join(tmpDir, 'e2e.db'),
+    UPLOAD_DIR: path.join(tmpDir, 'uploads'),
+    ADMIN_USERNAME,
+    ADMIN_PASSWORD,
+    AUTO_SEED: 'true',
+    COOKIE_SECURE: 'false',
+    TRUST_PROXY: 'false',
+  };
+
+  serverLogs = [];
+  server = spawn(process.execPath, ['server/index.js'], {
+    cwd: ROOT,
+    env,
+    stdio: ['ignore', 'pipe', 'pipe'],
+    windowsHide: true,
+  });
+  const remember = (chunk) => {
+    serverLogs.push(String(chunk));
+    if (serverLogs.length > 80) serverLogs = serverLogs.slice(-80);
+  };
+  server.stdout.on('data', remember);
+  server.stderr.on('data', remember);
+
+  const startedAt = Date.now();
+  let healthy = false;
+  while (Date.now() - startedAt < 45000) {
+    if (server.exitCode !== null) {
+      throw new Error(`Сервер завершился до старта (код ${server.exitCode}).\n${serverLogs.join('')}`);
+    }
+    try {
+      const response = await fetch(`${base}/api/health`);
+      if (response.ok) {
+        healthy = true;
+        break;
+      }
+    } catch {
+      // not listening yet
+    }
+    await sleep(250);
+  }
+  if (!healthy) throw new Error(`Сервер не ответил на /api/health за 45 секунд.\n${serverLogs.join('')}`);
+  console.log(`Сервер E2E запущен: ${base} (временная БД: ${path.join(tmpDir, 'e2e.db')})`);
+
+  // ---------- Test image assets ----------
+  const makeAsset = async (name, width, height, color) => {
+    const filePath = path.join(assetDir, name);
+    await sharp({ create: { width, height, channels: 3, background: color } }).png().toFile(filePath);
+    return filePath;
+  };
+  const greenFile = await makeAsset('01-green.png', 300, 380, { r: 40, g: 170, b: 90 });
+  const redFile = await makeAsset('02-red.png', 360, 450, { r: 220, g: 45, b: 35 });
+  const blueFile = await makeAsset('03-blue.png', 420, 520, { r: 40, g: 80, b: 200 });
+  const yellowFile = await makeAsset('04-yellow.png', 500, 600, { r: 230, g: 200, b: 40 });
+
+  // ---------- Initial data ----------
+  const initialStore = (await apiJson('/api/storefront')).data;
+  const af1 = initialStore.products.find((product) => product.slug === 'nike-air-force-1-07-white');
+  if (!af1) throw new Error('В демо-данных не найден товар Nike Air Force 1 \'07 White');
+  const totalSeedProducts = initialStore.products.length;
+  const inStockSeed = initialStore.products.filter((product) => product.inStock);
+  const clothesCategory = initialStore.categories.find((category) => category.name === 'Одежда');
+  const shoesCategory = initialStore.categories.find((category) => category.name === 'Кроссовки');
+  const mainImages = new Set(initialStore.products.map((product) => product.mainImage));
+
+  check(af1.images.length === 9, 'стартовые данные: у Nike Air Force 1 ровно 9 фотографий');
+  check(totalSeedProducts === 12, `стартовые данные: в каталоге ${totalSeedProducts} товаров`);
+
+  browser = await chromium.launch({ executablePath: findChrome(), headless: true });
+
+  // =====================================================================
+  await step('Главная страница (desktop 1440px)', async () => {
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 1000 }, locale: 'ru-RU' });
+    const page = await ctx.newPage();
+    page.setDefaultTimeout(15000);
+    instrument(page, 'home-desktop');
+
+    await page.goto(`${base}/`, { waitUntil: 'domcontentloaded' });
+    await page.locator('.hero__title').waitFor();
+    const heroText = normalize(await page.locator('.hero__title').innerText());
+    check(heroText.includes('Хочешь') && heroText.includes('Забирай.'), 'hero содержит заголовок «Хочешь это? Забирай.»');
+    check(normalize(await page.locator('.header').innerText()).includes('STEAL this.'), 'в шапке отображается логотип STEAL this.');
+    const announceText = normalize(await page.locator('.announce').textContent());
+    check(
+      announceText.includes('Оригинал и реплики') &&
+        announceText.includes('Бесплатная доставка по СНГ при заказе от 100 $'),
+      'в шапке указаны оригинал и реплики и бесплатная доставка по СНГ от 100 $',
+    );
+    const servicesText = normalize(await page.locator('.services').textContent());
+    check(
+      servicesText.includes('Доставка по СНГ — 14 дней') && servicesText.includes('31 день на возврат и обмен'),
+      'блок преимуществ показывает доставку по СНГ 14 дней и возврат с обменом 31 день',
+    );
+    await page.waitForFunction(() => {
+      const img = document.querySelector('.hero__img');
+      return Boolean(img && img.complete && img.naturalWidth > 0);
+    });
+    await page.locator('#new [data-testid="product-card"]').first().waitFor();
+    await waitForCardCount(page, 4, '#new [data-testid="product-card"]');
+    await waitForCardCount(page, 4, '#popular [data-testid="product-card"]');
+    check(true, 'секции «Новинки» и «Популярное» показывают по 4 товара');
+
+    const homeCards = await readCards(page);
+    check(homeCards.length === 8, 'на главной ровно 8 карточек (4 + 4)');
+    check(
+      homeCards.every((card) => card.images.length === 1),
+      'в каждой карточке на главной ровно одна фотография',
+    );
+    check(
+      homeCards.every((card) => mainImages.has(card.images[0]?.src ?? '')),
+      'все карточки на главной показывают главное фото товара',
+    );
+    await assertNoOverflow(page, 'главная desktop');
+
+    // Переход в каталог по CTA из hero.
+    await page.locator('.hero__actions a[href="/catalog"]').click();
+    await page.waitForURL((url) => url.pathname === '/catalog');
+    await waitForCardCount(page, totalSeedProducts);
+    check(true, 'кнопка «Смотреть каталог» ведёт в /catalog');
+    await ctx.close();
+  });
+
+  // =====================================================================
+  await step('Каталог: поиск, категории, наличие, сортировка и URL-параметры', async () => {
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 1000 }, locale: 'ru-RU' });
+    const page = await ctx.newPage();
+    page.setDefaultTimeout(15000);
+    instrument(page, 'catalog-desktop');
+
+    await page.goto(`${base}/catalog`, { waitUntil: 'domcontentloaded' });
+    await waitForCardCount(page, totalSeedProducts);
+    await assertNoOverflow(page, 'каталог desktop');
+
+    const cards = await readCards(page);
+    check(cards.length === totalSeedProducts, 'каталог показывает все стартовые товары');
+    check(cards.every((card) => card.images.length === 1), 'в карточке каталога ровно ОДНА фотография');
+    check(
+      cards.every((card) => mainImages.has(card.images[0]?.src ?? '')),
+      'фото в карточках каталога совпадают с главными фото товаров',
+    );
+    const countLabel = normalize(await page.locator('[data-testid="catalog-count"]').innerText());
+    check(countLabel === `Показано ${totalSeedProducts} из ${totalSeedProducts} товаров`, `счётчик каталога: «${countLabel}»`);
+
+    // Поиск
+    const search = page.locator('input[aria-label="Поиск по каталогу"]');
+    await search.fill(af1.name);
+    await page.waitForFunction((name) => new URLSearchParams(location.search).get('q') === name, af1.name);
+    await waitForCardCount(page, 1);
+    const found = await readCards(page);
+    check(found[0]?.name === af1.name, 'поиск по названию находит Nike Air Force 1');
+    const countSearch = normalize(await page.locator('[data-testid="catalog-count"]').innerText());
+    check(countSearch.startsWith('Показано 1 из'), 'счётчик после поиска показывает 1 товар');
+
+    // Пустой результат поиска + сброс
+    await search.fill('zzz-нет-такого-товара');
+    await page.locator('.state-block--search').waitFor();
+    check(
+      normalize(await page.locator('.state-block--search').innerText()).includes('Ничего не нашлось'),
+      'при пустом результате показывается блок «Ничего не нашлось»',
+    );
+    await page.locator('.state-block--search .btn').click();
+    await waitForCardCount(page, totalSeedProducts);
+    check(await search.inputValue() === '', 'кнопка сброса очищает поиск');
+
+    // Категория
+    await page.locator('.category-chip').filter({ hasText: 'Одежда' }).click();
+    await page.waitForFunction((id) => new URLSearchParams(location.search).get('cat') === id, String(clothesCategory.id));
+    await waitForCardCount(page, clothesCategory.productCount);
+    const clothesCards = await readCards(page);
+    check(clothesCards.length === clothesCategory.productCount, 'фильтр «Одежда» оставляет товары только этой категории');
+    check(clothesCards.every((card) => card.category === 'Одежда'), 'все найденные карточки относятся к категории «Одежда»');
+    check(await page.locator('.category-chip.is-active').innerText().then(normalize).then((t) => t.startsWith('Одежда')), 'активна кнопка категории «Одежда»');
+
+    // Сброс + наличие
+    await page.locator('.catalog-reset').click();
+    await waitForCardCount(page, totalSeedProducts);
+    await page.locator('.filter-pill').click();
+    await page.waitForFunction(() => new URLSearchParams(location.search).get('stock') === '1');
+    await waitForCardCount(page, inStockSeed.length);
+    const stockCards = await readCards(page);
+    check(stockCards.length === inStockSeed.length, `фильтр «В наличии» скрывает отсутствующие товары (${inStockSeed.length})`);
+    check(await page.locator('.filter-pill').getAttribute('aria-pressed') === 'true', 'кнопка «В наличии» нажата');
+
+    // Сортировка по цене (с активным фильтром наличия)
+    await page.locator('.catalog-toolbar select').selectOption('price_asc');
+    await page.waitForFunction(() => new URLSearchParams(location.search).get('sort') === 'price_asc');
+    await page.waitForFunction(() => {
+      const prices = Array.from(document.querySelectorAll('.product-card__price')).map((el) =>
+        Number((el.textContent ?? '').replace(/\D/g, '')),
+      );
+      return prices.length > 0 && prices.every((price, index) => index === 0 || prices[index - 1] <= price);
+    });
+    const ascPrices = (await readCards(page)).map((card) => parsePrice(card.price));
+    check(
+      ascPrices.every((price, index) => index === 0 || ascPrices[index - 1] <= price),
+      `сортировка «Сначала дешевле»: ${ascPrices.slice(0, 4).join(', ')}…`,
+    );
+    const urlAsc = new URL(page.url());
+    check(urlAsc.searchParams.get('stock') === '1' && urlAsc.searchParams.get('sort') === 'price_asc', 'фильтр и сортировка сохраняются в URL');
+
+    // Прямой заход по URL с фильтрами
+    await page.goto(`${base}/catalog?sort=price_desc&stock=1`, { waitUntil: 'domcontentloaded' });
+    await waitForCardCount(page, inStockSeed.length);
+    check(await page.locator('.catalog-toolbar select').inputValue() === 'price_desc', 'URL sort=price_desc применяется к селекту');
+    check(await page.locator('.filter-pill').getAttribute('aria-pressed') === 'true', 'URL stock=1 включает фильтр наличия');
+    const descPrices = (await readCards(page)).map((card) => parsePrice(card.price));
+    check(
+      descPrices.every((price, index) => index === 0 || descPrices[index - 1] >= price),
+      `сортировка «Сначала дороже»: ${descPrices.slice(0, 4).join(', ')}…`,
+    );
+    await ctx.close();
+  });
+
+  // =====================================================================
+  await step('Карточка товара (desktop): 9 фото, стрелки, миниатюры, клавиатура', async () => {
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 1000 }, locale: 'ru-RU' });
+    const page = await ctx.newPage();
+    page.setDefaultTimeout(15000);
+    instrument(page, 'modal-desktop');
+
+    await page.goto(`${base}/catalog`, { waitUntil: 'domcontentloaded' });
+    await waitForCardCount(page, totalSeedProducts);
+    await page.locator(`[data-testid="product-card"][href="/product/${af1.slug}"]`).click();
+    await page.locator('.pdp').waitFor();
+    await page.waitForURL((url) => url.pathname === `/product/${af1.slug}`);
+    check(true, 'клик по карточке открывает модальное окно товара и меняет URL');
+
+    await page.locator('.pdp-thumb').first().waitFor();
+    check(await page.locator('.pdp-thumb').count() === 9, 'в карточке товара 9 миниатюр');
+    check(await page.locator('.product-grid--catalog').count() === 1, 'под модальным окном остаётся каталог');
+    await waitForCounter(page, '01/09');
+    await waitForSlide(page, af1.images[0].url);
+    check(true, 'открывается главное фото (01 / 09)');
+    check(normalize(await page.locator('.pdp-title').innerText()) === af1.name, 'название товара в карточке совпадает');
+    check(normalize(await page.locator('.pdp-price').innerText()) === '89 $', 'цена товара отображается в карточке');
+    await assertNoOverflow(page, 'модальное окно desktop');
+
+    await page.locator('.pdp-arrow--next').click();
+    await waitForCounter(page, '02/09');
+    await waitForSlide(page, af1.images[1].url);
+    check(true, 'стрелка «вперёд» переключает на фото 2');
+
+    await page.locator('.pdp-thumb').nth(4).click();
+    await waitForCounter(page, '05/09');
+    await waitForSlide(page, af1.images[4].url);
+    check(await page.locator('.pdp-thumb').nth(4).getAttribute('aria-selected') === 'true', 'клик по 5-й миниатюре открывает фото 5');
+    check(await page.locator('.pdp-thumb.is-active').count() === 1, 'активна ровно одна миниатюра');
+
+    await page.keyboard.press('ArrowLeft');
+    await waitForCounter(page, '04/09');
+    await waitForSlide(page, af1.images[3].url);
+    check(true, 'клавиша ← переключает на предыдущее фото');
+
+    await page.locator('.pdp-close').click();
+    await page.locator('.pdp-overlay').waitFor({ state: 'detached' });
+    await page.waitForURL((url) => url.pathname === '/catalog');
+    check(true, 'кнопка закрытия возвращает в каталог');
+    await ctx.close();
+  });
+
+  // =====================================================================
+  let orderNumber = '';
+  await step('Корзина и оформление заказа (desktop)', async () => {
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 1000 }, locale: 'ru-RU' });
+    const page = await ctx.newPage();
+    page.setDefaultTimeout(15000);
+    instrument(page, 'cart-desktop');
+
+    await page.goto(`${base}/catalog`, { waitUntil: 'domcontentloaded' });
+    await waitForCardCount(page, totalSeedProducts);
+    await page.locator(`[data-testid="product-card"][href="/product/${af1.slug}"]`).click();
+    await page.locator('.pdp').waitFor();
+    await waitForCounter(page, '01/09');
+
+    // У Air Force 1 один цвет — он выбирается автоматически
+    check(await page.locator('.pdp-color').count() === 1, 'в карточке товара показан один доступный цвет');
+    check(
+      await page.locator('.pdp-color.is-selected').innerText().then(normalize) === 'Белый',
+      'единственный доступный цвет «Белый» выбран автоматически',
+    );
+
+    // Без размера добавить нельзя
+    await page.locator('.pdp-add').click();
+    await page.locator('.pdp-sizes__error').waitFor();
+    check(
+      normalize(await page.locator('.pdp-sizes__error').innerText()) === 'Пожалуйста, выберите размер',
+      'без выбранного размера показывается подсказка',
+    );
+    check(await page.locator('.header .cart-badge').count() === 0, 'товар не добавился в корзину без размера');
+
+    await page.locator('.pdp-size:not(:disabled)').first().click();
+    check(
+      await page.locator('.pdp-size.is-selected').innerText() === '40',
+      'выбран первый доступный размер (40)',
+    );
+    await page.locator('.pdp-add').click();
+    const toast = page.locator('.toast').filter({ hasText: 'Товар добавлен в корзину' });
+    await toast.waitFor();
+    check(await toast.isVisible(), 'после добавления показывается уведомление');
+    await page.keyboard.press('Escape');
+    await page.locator('.pdp-overlay').waitFor({ state: 'detached' });
+    check(await page.locator('.header .cart-badge').innerText() === '1', 'счётчик корзины в шапке равен 1');
+
+    await page.locator('.header__cart').click();
+    await page.locator('.cart-drawer').waitFor();
+    check(await page.locator('.cart-item').count() === 1, 'в корзине одна позиция');
+    const itemText = normalize(await page.locator('.cart-item').innerText());
+    check(
+      itemText.includes(af1.name) && itemText.includes('Цвет: Белый') && itemText.includes('Размер: 40'),
+      'в корзине верные товар, цвет и размер',
+    );
+    check(normalize(await page.locator('.cart-total').innerText()).includes('89 $'), 'стоимость корзины 89 $');
+    const shippingText = normalize(await page.locator('.cart-shipping').innerText());
+    check(shippingText.includes('До бесплатной доставки ещё') && shippingText.includes('11 $'), 'прогресс бесплатной доставки показывает 11 $');
+    check(await page.locator('.cart-shipping__bar').getAttribute('aria-valuenow') === '89', 'прогресс-бар доставки заполнен на 89%');
+
+    // Переход к оформлению
+    await page.locator('.cart-drawer__submit').click();
+    await page.locator('#checkout-form').waitFor();
+    check(normalize(await page.locator('.cart-drawer__title').innerText()) === 'Оформление заказа', 'открывается шаг оформления заказа');
+    const paymentText = normalize(await page.locator('[data-testid="payment-instant"]').innerText());
+    check(
+      paymentText.includes('Оплата сразу') && !paymentText.includes('Переводом'),
+      'доступна только оплата сразу без перевода',
+    );
+    check(await page.locator('#checkout-form [role="radio"]').count() === 0, 'нет переключателя других способов оплаты');
+    const summary = normalize(await page.locator('.checkout-summary').innerText());
+    check(summary.includes('89 $') && summary.includes('15 $') && summary.includes('104 $'), 'итог оформления: 89 + 15 = 104 $');
+    check((await page.locator('#checkout-form input[autocomplete="address-level2"]').count()) === 1, 'для доставки запрашиваются город и адрес');
+
+    // Валидация пустой формы (без запроса на сервер)
+    await page.locator('.cart-drawer__submit').click();
+    await page.locator('.field__error').first().waitFor();
+    const errorTexts = await page.locator('.field__error').allInnerTexts();
+    check(
+      errorTexts.some((text) => text.includes('Укажите имя и фамилию')) &&
+        errorTexts.some((text) => text.includes('Укажите телефон')) &&
+        errorTexts.some((text) => text.includes('Укажите город')) &&
+        errorTexts.some((text) => text.includes('Укажите улицу')) &&
+        errorTexts.some((text) => text.includes('Нужно согласие')),
+      'пустая форма показывает ошибки обязательных полей',
+    );
+
+    await page.locator('#checkout-form input[autocomplete="name"]').fill('Иван Тестов');
+    await page.locator('#checkout-form input[type="tel"]').fill('+7 700 555-14-28');
+    await page.locator('#checkout-form input[type="email"]').fill('ivan.e2e@example.com');
+    await page.locator('#checkout-form input[autocomplete="address-level2"]').fill('Алматы');
+    await page.locator('#checkout-form input[autocomplete="street-address"]').fill('ул. Абая, 12');
+    await page.locator('#checkout-form textarea').fill('Позвонить за час до доставки.');
+    await page.locator('.checkbox__box').click();
+    check(await page.locator('#checkout-form input[type="checkbox"]').isChecked(), 'галочка согласия на обработку данных устанавливается');
+
+    await page.locator('.cart-drawer__submit').click();
+    await page.locator('.cart-success').waitFor();
+    const successText = normalize(await page.locator('.cart-success').innerText());
+    const numberMatch = successText.match(/ST-\d{5}/);
+    orderNumber = numberMatch ? numberMatch[0] : '';
+    check(orderNumber === 'ST-00001', `заказ успешно оформлен, номер ${orderNumber}`);
+    const successSummary = normalize(await page.locator('.cart-success__summary').innerText());
+    check(
+      successSummary.includes('89 $') && successSummary.includes('15 $') && successSummary.includes('104 $'),
+      'в подтверждении заказа верные суммы',
+    );
+    await page.waitForFunction(() => localStorage.getItem('steal_this_cart_v2') === '[]');
+    check(true, 'корзина очищается после оформления');
+    check(await page.locator('.header .cart-badge').count() === 0, 'счётчик корзины скрывается после оформления');
+
+    await page.locator('.cart-success__btn').click();
+    await page.locator('.cart-drawer').waitFor({ state: 'detached' });
+    check(true, 'кнопка «Продолжить покупки» закрывает корзину');
+    await ctx.close();
+  });
+
+  // =====================================================================
+  const adminState = { productId: null, productSlug: '', created: null, updated: null };
+  await step('Админ-панель: защита, вход и список товаров', async () => {
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 1000 }, locale: 'ru-RU' });
+    const page = await ctx.newPage();
+    page.setDefaultTimeout(15000);
+    instrument(page, 'admin-desktop');
+    adminState.ctx = ctx;
+    adminState.page = page;
+
+    await page.goto(`${base}/admin`, { waitUntil: 'domcontentloaded' });
+    await page.waitForURL((url) => url.pathname === '/admin/login');
+    await page.locator('.login__title').waitFor();
+    check(normalize(await page.locator('.login__title').innerText()) === 'Вход для владельца', 'неавторизованный пользователь перенаправляется на страницу входа');
+
+    await tolerateHttpErrors(async () => {
+      await page.locator('input[name="username"]').fill(ADMIN_USERNAME);
+      await page.locator('input[name="password"]').fill('wrong-password-000');
+      await page.locator('button[type="submit"]').click();
+      await page.locator('.login .alert--error').waitFor();
+      check(
+        normalize(await page.locator('.login .alert--error').innerText()).includes('Неверный логин или пароль'),
+        'неверный пароль показывает сообщение об ошибке',
+      );
+      check(new URL(page.url()).pathname === '/admin/login', 'после ошибки пользователь остаётся на странице входа');
+    });
+
+    await page.locator('input[name="password"]').fill(ADMIN_PASSWORD);
+    await page.locator('button[type="submit"]').click();
+    await page.waitForURL((url) => url.pathname === '/admin');
+    await page.locator('[data-testid="admin-product-row"]').first().waitFor();
+    check(await page.locator('[data-testid="admin-product-row"]').count() === totalSeedProducts, 'после входа открывается список товаров');
+    const af1RowText = normalize(await adminProductRow(page, af1.name).innerText());
+    check(af1RowText.includes('9 фото'), 'в списке товаров у Air Force 1 указано 9 фото');
+    await assertNoOverflow(page, 'админка: товары desktop');
+  });
+
+  // =====================================================================
+  await step('Админ-панель: категории (создание, переименование, дубликат, удаление)', async () => {
+    const page = adminState.page;
+    await page.locator('.admin__nav-link').filter({ hasText: 'Категории' }).click();
+    await page.waitForURL((url) => url.pathname === '/admin/categories');
+    await page.locator('[data-testid="category-row"]').first().waitFor();
+    check(await page.locator('[data-testid="category-row"]').count() === initialStore.categories.length, 'открывается список категорий');
+
+    const createInput = page.locator('.admin-cat-create input.input');
+    const createButton = page.locator('.admin-cat-create button[type="submit"]');
+    await createInput.fill('E2E Категория');
+    await createButton.click();
+    await categoryRow(page, 'E2E Категория').waitFor();
+    check(await page.locator('[data-testid="category-row"]').count() === initialStore.categories.length + 1, 'новая категория создаётся');
+    const storeAfterCategory = (await apiJson('/api/storefront')).data;
+    check(storeAfterCategory.categories.some((category) => category.name === 'E2E Категория'), 'новая категория сразу появляется на витрине (API)');
+
+    // Переименование
+    await page.getByRole('button', { name: 'Переименовать категорию «E2E Категория»' }).click();
+    const editInput = page.locator('.cat-row.is-editing input.input');
+    await editInput.waitFor();
+    check(await editInput.inputValue() === 'E2E Категория', 'кнопка редактирования открывает поле с текущим названием');
+    await editInput.fill('E2E Категория 2');
+    await page.locator('.cat-row.is-editing button').filter({ hasText: 'Сохранить' }).click();
+    await categoryRow(page, 'E2E Категория 2').waitFor();
+    check(await page.locator('.cat-row.is-editing').count() === 0, 'переименование категории сохраняется');
+
+    // Дубликат
+    await tolerateHttpErrors(async () => {
+      await createInput.fill('Кроссовки');
+      await createButton.click();
+      await page.locator('.admin-cat-create .field__error').waitFor();
+      check(
+        normalize(await page.locator('.admin-cat-create .field__error').innerText()) === 'Такая категория уже есть.',
+        'дубликат названия категории отклоняется с понятной ошибкой',
+      );
+      await createInput.fill('');
+    });
+
+    // Непустую категорию удалить нельзя — показываем объяснение
+    await page.getByRole('button', { name: 'Удалить категорию «Кроссовки»' }).click();
+    const busyDialog = page.locator('.confirm');
+    await busyDialog.waitFor();
+    const busyText = normalize(await busyDialog.innerText());
+    check(busyText.includes('Удалить категорию?') && busyText.includes('Пока в ней есть товары'), 'непустая категория показывает объяснение вместо удаления');
+    check(await busyDialog.locator('.confirm__actions .btn--danger').count() === 0, 'в диалоге для непустой категории нет красной кнопки удаления');
+    await busyDialog.locator('.confirm__actions .btn').filter({ hasText: 'Понятно' }).click();
+    await busyDialog.waitFor({ state: 'detached' });
+    check(await categoryRow(page, 'Кроссовки').count() === 1, 'непустая категория остаётся на месте');
+
+    // Пустую созданную категорию удаляем
+    await page.getByRole('button', { name: 'Удалить категорию «E2E Категория 2»' }).click();
+    const deleteDialog = page.locator('.confirm');
+    await deleteDialog.waitFor();
+    check(normalize(await deleteDialog.innerText()).includes('пуста'), 'пустая категория показывает предупреждение об удалении');
+    await deleteDialog.locator('.confirm__actions .btn--danger').click();
+    await deleteDialog.waitFor({ state: 'detached' });
+    await page.waitForFunction(
+      (expected) => document.querySelectorAll('[data-testid="category-row"]').length === expected,
+      initialStore.categories.length,
+    );
+    const storeAfterDelete = (await apiJson('/api/storefront')).data;
+    check(!storeAfterDelete.categories.some((category) => category.name.startsWith('E2E Категория')), 'пустая категория удалена с витрины');
+  });
+
+  // =====================================================================
+  await step('Админ-панель: создание товара с 3 фото, выбор главного и порядок фото', async () => {
+    const page = adminState.page;
+    await page.locator('.admin__nav-link').filter({ hasText: 'Товары' }).click();
+    await page.waitForURL((url) => url.pathname === '/admin');
+    await page.locator('[data-testid="admin-product-row"]').first().waitFor();
+    await page.locator('.admin-head > a.btn').click();
+    await page.waitForURL((url) => url.pathname === '/admin/products/new');
+    await page.locator('.pform__grid').waitFor();
+
+    await page.locator('#product-name').fill('E2E Кроссовок');
+    await page.locator('#product-price').fill('77');
+    await page.locator('#product-category').selectOption({ label: 'Одежда' });
+    await page.locator('#product-description').fill('Тестовое описание товара, созданного в E2E-проверке.');
+    await page.locator('#product-colors').fill('Красный, Синий');
+    await page.locator('#product-sizes').fill('S, M, L');
+    await page.getByRole('switch', { name: 'Популярный товар' }).click();
+    check(await page.getByRole('switch', { name: 'Популярный товар' }).getAttribute('aria-checked') === 'true', 'переключатель «Популярное» включается');
+
+    await page.locator('#product-images').setInputFiles([greenFile, redFile, blueFile]);
+    await page.waitForFunction(() => document.querySelectorAll('[data-testid="media-tile"]').length === 3);
+    check(await page.locator('[data-testid="media-tile"]').count() === 3, 'загружаются 3 фотографии');
+    const mainIndex = () =>
+      page.$$eval('[data-testid="media-tile"]', (tiles) => tiles.findIndex((tile) => tile.classList.contains('is-main')));
+    check(await mainIndex() === 0, 'первое загруженное фото автоматически становится главным');
+
+    await page.getByRole('button', { name: 'Сделать фото 2 главным' }).click();
+    await page.waitForFunction(() => {
+      const tiles = Array.from(document.querySelectorAll('[data-testid="media-tile"]'));
+      return tiles[1]?.classList.contains('is-main');
+    });
+    check(await mainIndex() === 1, 'звезда на втором фото делает его главным');
+
+    await page.getByRole('button', { name: 'Переместить фото 3 влево' }).click();
+    await page.waitForFunction(() => {
+      const tiles = Array.from(document.querySelectorAll('[data-testid="media-tile"]'));
+      return tiles.length === 3 && tiles[2]?.classList.contains('is-main');
+    });
+    check(await mainIndex() === 2, 'перемещение фото меняет порядок, главное фото следует за своей фотографией');
+
+    await page.locator('.pform__submit--desktop button[type="submit"]').click();
+    await page.waitForURL((url) => url.pathname === '/admin');
+    const row = adminProductRow(page, 'E2E Кроссовок');
+    await row.waitFor();
+    const rowText = normalize(await row.innerText());
+    check(rowText.includes('3 фото') && rowText.includes('77 $'), 'новый товар появился в списке админки с ценой и 3 фото');
+    check(await page.locator('[data-testid="admin-product-row"]').count() === totalSeedProducts + 1, 'количество товаров увеличилось на 1');
+
+    const store = (await apiJson('/api/storefront')).data;
+    const created = store.products.find((product) => product.name === 'E2E Кроссовок');
+    check(Boolean(created), 'новый товар появился в публичном API витрины');
+    check(created.price === 77 && created.categoryName === 'Одежда', 'цена и категория сохранены верно');
+    check(created.inStock === true && created.isPopular === true, 'наличие и популярность сохранены');
+    check(JSON.stringify(created.colors) === JSON.stringify(['Красный', 'Синий']), 'цвета сохранены без дублей и в нужном порядке');
+    check(JSON.stringify(created.sizes) === JSON.stringify(['S', 'M', 'L']), 'размеры сохранены без дублей и в нужном порядке');
+    check(created.images.length === 3, 'в карточке товара 3 фотографии');
+    check(created.images[2].isMain === true && created.images[2].cardUrl === created.mainImage, 'главным выбрано фото red (третье в галерее)');
+    check(
+      JSON.stringify(created.images.map((image) => [image.width, image.height])) === JSON.stringify([[300, 380], [420, 520], [360, 450]]),
+      'порядок фото после перемещения: green → blue → red (по размерам)',
+    );
+    const colors = [];
+    for (const image of created.images) colors.push(await imageColor(image.url));
+    check(JSON.stringify(colors) === JSON.stringify(['green', 'blue', 'red']), 'цвета фотографий соответствуют порядку green → blue → red');
+    check((await imageColor(created.mainImage)) === 'red', 'в каталоге используется card-версия главного (красного) фото');
+    adminState.productId = created.id;
+    adminState.productSlug = created.slug;
+    adminState.created = created;
+
+    // Витрина: одна фотография в каталоге, все три — в карточке
+    await page.goto(`${base}/catalog`, { waitUntil: 'domcontentloaded' });
+    await waitForCardCount(page, totalSeedProducts + 1);
+    const catalogCards = await readCards(page);
+    const newCard = catalogCards.find((card) => card.href === `/product/${created.slug}`);
+    check(Boolean(newCard) && newCard.name === 'E2E Кроссовок', 'новый товар виден в каталоге');
+    check(newCard.images.length === 1 && newCard.images[0]?.src === created.mainImage, 'в каталоге у нового товара ровно одно главное фото');
+    const newCardLocator = page.locator(`[data-testid="product-card"][href="/product/${created.slug}"]`);
+    check(await newCardLocator.locator('.product-card__colors i').count() === 2, 'на карточке товара показаны 2 цветовые точки');
+    await newCardLocator.click();
+    await page.locator('.pdp').waitFor();
+    check(await page.locator('.pdp-thumb').count() === 3, 'в карточке нового товара доступны все 3 фото');
+    await waitForCounter(page, '03/03');
+    await waitForSlide(page, created.images[2].url);
+    check(true, 'карточка открывается на главном фото (03 / 03)');
+    await page.locator('.pdp-thumb').first().click();
+    await waitForCounter(page, '01/03');
+    await waitForSlide(page, created.images[0].url);
+    check(true, 'миниатюра переключает на первое фото');
+    const pdpColorLabels = (await page.locator('.pdp-color').allInnerTexts()).map(normalize);
+    check(JSON.stringify(pdpColorLabels) === JSON.stringify(['Красный', 'Синий']), 'в карточке товара доступны оба цвета');
+    check(await page.locator('.pdp-color.is-selected').count() === 0, 'при нескольких цветах цвет не выбран автоматически');
+    await page.locator('.pdp-add').click();
+    await page.locator('.pdp-colors .pdp-sizes__error').waitFor();
+    check(
+      normalize(await page.locator('.pdp-colors .pdp-sizes__error').innerText()) === 'Пожалуйста, выберите цвет',
+      'без выбора цвета показывается подсказка',
+    );
+    check(await page.locator('.header .cart-badge').count() === 0, 'товар не добавился в корзину без цвета');
+    await page.locator('.pdp-color').filter({ hasText: 'Синий' }).click();
+    check(await page.locator('.pdp-color.is-selected').innerText().then(normalize) === 'Синий', 'цвет «Синий» выбирается вручную');
+    await page.keyboard.press('Escape');
+    await page.locator('.pdp-overlay').waitFor({ state: 'detached' });
+
+    // Товар с флагом «Популярное» попадает в подборку на главной
+    await page.goto(`${base}/`, { waitUntil: 'domcontentloaded' });
+    await page.locator('#popular [data-testid="product-card"]').first().waitFor();
+    check(
+      await page.locator(`#popular [data-testid="product-card"][href="/product/${created.slug}"]`).count() === 1,
+      'товар с флагом «Популярное» попадает в подборку на главной',
+    );
+  });
+
+  // =====================================================================
+  await step('Админ-панель: редактирование товара, главное фото, удаление фото, наличие', async () => {
+    const page = adminState.page;
+    const created = adminState.created;
+    await page.goto(`${base}/admin/products/${created.id}/edit`, { waitUntil: 'domcontentloaded' });
+    await page.locator('.pform__grid').waitFor();
+    await page.waitForFunction(() => document.querySelector('#product-name')?.value === 'E2E Кроссовок');
+    const selectedCategory = await page
+      .locator('#product-category')
+      .evaluate((select) => select.options[select.selectedIndex]?.textContent?.trim());
+    check(selectedCategory === 'Одежда', 'при редактировании выбрана категория товара «Одежда», а не первая из списка');
+    check(await page.locator('#product-colors').inputValue() === 'Красный, Синий', 'в форме редактирования показаны текущие цвета товара');
+    check(await page.locator('[data-testid="media-tile"]').count() === 3, 'в форме редактирования видны все 3 фото');
+    const mainIndex = () =>
+      page.$$eval('[data-testid="media-tile"]', (tiles) => tiles.findIndex((tile) => tile.classList.contains('is-main')));
+    check(await mainIndex() === 2, 'в форме редактирования отмечено текущее главное фото');
+
+    await page.locator('#product-name').fill('E2E Кроссовок Updated');
+    await page.locator('#product-price').fill('88');
+    await page.locator('#product-colors').fill('Синий, Зелёный');
+    await page.locator('#product-images').setInputFiles(yellowFile);
+    await page.waitForFunction(() => document.querySelectorAll('[data-testid="media-tile"]').length === 4);
+    check(true, 'четвёртое фото добавляется к существующим');
+
+    await page.getByRole('button', { name: 'Сделать фото 4 главным' }).click();
+    await page.waitForFunction(() => {
+      const tiles = Array.from(document.querySelectorAll('[data-testid="media-tile"]'));
+      return tiles.length === 4 && tiles[3]?.classList.contains('is-main');
+    });
+    await page.getByRole('button', { name: 'Переместить фото 4 влево' }).click();
+    await page.waitForFunction(() => {
+      const tiles = Array.from(document.querySelectorAll('[data-testid="media-tile"]'));
+      return tiles.length === 4 && tiles[2]?.classList.contains('is-main');
+    });
+    await page.getByRole('button', { name: 'Удалить фото 1' }).click();
+    await page.waitForFunction(() => document.querySelectorAll('[data-testid="media-tile"]').length === 3);
+    check(await mainIndex() === 1, 'после удаления первого фото главным остаётся новое жёлтое фото (позиция 2)');
+
+    await page.locator('.pform__submit--desktop button[type="submit"]').click();
+    await page.waitForURL((url) => url.pathname === '/admin');
+    const row = adminProductRow(page, 'E2E Кроссовок Updated');
+    await row.waitFor();
+    check(normalize(await row.innerText()).includes('88 $'), 'обновлённая цена отображается в списке товаров');
+
+    const productRes = await apiJson(`/api/products/${created.slug}`);
+    check(productRes.status === 200, 'slug товара остаётся стабильным после переименования');
+    const updated = productRes.data.product;
+    adminState.updated = updated;
+    check(updated.name === 'E2E Кроссовок Updated' && updated.price === 88, 'новое название и цена сохранены');
+    check(JSON.stringify(updated.colors) === JSON.stringify(['Синий', 'Зелёный']), 'изменённые цвета сохранены');
+    check(updated.categoryName === 'Одежда', 'категория не изменилась');
+    check(updated.images.length === 3, 'после редактирования у товара 3 фото');
+    check(
+      JSON.stringify(updated.images.map((image) => [image.width, image.height])) === JSON.stringify([[420, 520], [500, 600], [360, 450]]),
+      'порядок фото после редактирования: blue → yellow → red',
+    );
+    check(updated.images[1].isMain === true, 'главным сохранено жёлтое фото');
+    const colors = [];
+    for (const image of updated.images) colors.push(await imageColor(image.url));
+    check(JSON.stringify(colors) === JSON.stringify(['blue', 'yellow', 'red']), 'цвета фото после редактирования: blue → yellow → red');
+    check(updated.mainImage === updated.images[1].cardUrl, 'главное фото товара — жёлтое');
+
+    const oldGreenFull = created.images[0].url;
+    const oldGreenCard = created.images[0].cardUrl;
+    check((await fetchStatus(oldGreenFull)) === 404 && (await fetchStatus(oldGreenCard)) === 404, 'файлы удалённого зелёного фото удалены с диска');
+    for (const image of updated.images) {
+      check((await fetchStatus(image.url)) === 200 && (await fetchStatus(image.cardUrl)) === 200, `файлы актуального фото ${image.width}×${image.height} доступны`);
+    }
+
+    // Переключатель наличия
+    const switchButton = adminProductRow(page, 'E2E Кроссовок Updated').getByRole('switch');
+    await switchButton.click();
+    await page.waitForFunction(() => {
+      const row = Array.from(document.querySelectorAll('[data-testid="admin-product-row"]')).find((el) =>
+        el.textContent?.includes('E2E Кроссовок Updated'),
+      );
+      return row?.querySelector('[role="switch"]')?.getAttribute('aria-checked') === 'false';
+    });
+    let store = (await apiJson('/api/storefront')).data;
+    let live = store.products.find((product) => product.id === created.id);
+    check(live.inStock === false, 'переключатель наличия снимает товар с продажи');
+    await page.goto(`${base}/catalog`, { waitUntil: 'domcontentloaded' });
+    await waitForCardCount(page, totalSeedProducts + 1);
+    await page.locator(`[data-testid="product-card"][href="/product/${created.slug}"]`).waitFor();
+    const outText = normalize(await page.locator(`[data-testid="product-card"][href="/product/${created.slug}"]`).innerText());
+    // CSS делает подписи заглавными, поэтому innerText приходит в верхнем регистре.
+    check(outText.toLowerCase().includes('нет в наличии'), 'в каталоге товар помечен как отсутствующий');
+
+    await page.goto(`${base}/admin`, { waitUntil: 'domcontentloaded' });
+    const rowAgain = adminProductRow(page, 'E2E Кроссовок Updated');
+    await rowAgain.waitFor();
+    await rowAgain.getByRole('switch').click();
+    await page.waitForFunction(() => {
+      const row = Array.from(document.querySelectorAll('[data-testid="admin-product-row"]')).find((el) =>
+        el.textContent?.includes('E2E Кроссовок Updated'),
+      );
+      return row?.querySelector('[role="switch"]')?.getAttribute('aria-checked') === 'true';
+    });
+    store = (await apiJson('/api/storefront')).data;
+    live = store.products.find((product) => product.id === created.id);
+    check(live.inStock === true, 'повторный переключатель возвращает товар в наличие');
+  });
+
+  // =====================================================================
+  await step('Админ-панель: заказы, смена статуса и выход', async () => {
+    const page = adminState.page;
+    await page.goto(`${base}/admin/orders`, { waitUntil: 'domcontentloaded' });
+    await page.locator('[data-testid="order-card"]').first().waitFor();
+    check(await page.locator('[data-testid="order-card"]').count() === 1, 'оформленный заказ появился в админ-панели');
+    const card = page.locator(`[data-testid="order-card"][data-order-number="${orderNumber}"]`);
+    await card.waitFor();
+    const cardText = normalize(await card.innerText());
+    check(cardText.includes('Иван Тестов') && cardText.includes('+7 700 555-14-28'), 'в заказе верные имя и телефон покупателя');
+    check(
+      cardText.includes(af1.name) && cardText.includes('Цвет: Белый') && cardText.includes('Размер: 40'),
+      'в заказе верные товар, цвет и размер',
+    );
+    check(cardText.includes('104 $') && cardText.includes('15 $') && cardText.includes('Алматы'), 'в заказе верные суммы (товары, доставка, итог) и город');
+    check(cardText.includes('По СНГ · 14 дней'), 'в заказе указана доставка по СНГ 14 дней');
+    check(cardText.includes('Оплата сразу'), 'в заказе указан способ оплаты «Оплата сразу»');
+    check(normalize(await card.locator('.status-pill').innerText()) === 'Новый', 'новый заказ имеет статус «Новый»');
+
+    await card.locator('select').selectOption('confirmed');
+    await page.waitForFunction(
+      (number) => {
+        const el = document.querySelector(`[data-testid="order-card"][data-order-number="${number}"] .status-pill`);
+        return el?.textContent?.trim() === 'Подтверждён';
+      },
+      orderNumber,
+    );
+    check(await card.locator('select').inputValue() === 'confirmed', 'статус заказа меняется на «Подтверждён»');
+
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.locator(`[data-testid="order-card"][data-order-number="${orderNumber}"]`).waitFor();
+    check(
+      normalize(await page.locator(`[data-testid="order-card"][data-order-number="${orderNumber}"] .status-pill`).innerText()) === 'Подтверждён',
+      'новый статус заказа сохраняется после перезагрузки',
+    );
+
+    await page.getByRole('tab', { name: /^Отменён/ }).click();
+    await page.locator('.admin-empty').waitFor();
+    check(normalize(await page.locator('.admin-empty').innerText()).includes('Заказы не найдены'), 'фильтр по статусу «Отменён» не показывает подтверждённый заказ');
+    await page.getByRole('tab', { name: /^Все/ }).click();
+    await page.locator('[data-testid="order-card"]').first().waitFor();
+    await page.locator('input[aria-label="Поиск по заказам"]').fill(orderNumber);
+    await page.waitForFunction(() => document.querySelectorAll('[data-testid="order-card"]').length === 1);
+    check(true, 'поиск по номеру заказа работает');
+    await page.getByRole('button', { name: 'Очистить поиск' }).click();
+    check(await page.locator('input[aria-label="Поиск по заказам"]').inputValue() === '', 'поиск по заказам очищается');
+
+    await page.locator('.admin__logout').click();
+    await page.waitForURL((url) => url.pathname === '/admin/login');
+    await page.locator('.login__title').waitFor();
+    await page.goto(`${base}/admin`, { waitUntil: 'domcontentloaded' });
+    await page.waitForURL((url) => url.pathname === '/admin/login');
+    check(true, 'после выхода админ-раздел снова требует авторизацию');
+  });
+
+  // =====================================================================
+  await step('Админ-панель: удаление товара и очистка файлов', async () => {
+    const page = adminState.page;
+    const updated = adminState.updated;
+    await loginAdmin(page);
+    const row = adminProductRow(page, 'E2E Кроссовок Updated');
+    await row.waitFor();
+    await page.getByRole('button', { name: 'Удалить товар «E2E Кроссовок Updated»' }).click();
+    const dialog = page.locator('.confirm');
+    await dialog.waitFor();
+    const dialogText = normalize(await dialog.innerText());
+    check(dialogText.includes('Удалить товар?') && dialogText.includes('3 шт.'), 'диалог удаления предупреждает об удалении всех 3 фото');
+    await dialog.locator('.confirm__actions .btn--danger').filter({ hasText: 'Удалить товар' }).click();
+    await dialog.waitFor({ state: 'detached' });
+    await page.waitForFunction(
+      (expected) => document.querySelectorAll('[data-testid="admin-product-row"]').length === expected,
+      totalSeedProducts,
+    );
+    check(await adminProductRow(page, 'E2E Кроссовок Updated').count() === 0, 'товар исчезает из списка после удаления');
+
+    check((await apiJson(`/api/products/${updated.slug}`)).status === 404, 'удалённый товар больше не доступен в API');
+    const store = (await apiJson('/api/storefront')).data;
+    check(!store.products.some((product) => product.id === updated.id), 'удалённый товар исчезает с витрины');
+    for (const image of updated.images) {
+      check(
+        (await fetchStatus(image.url)) === 404 && (await fetchStatus(image.cardUrl)) === 404,
+        `файлы удалённого товара (${image.width}×${image.height}) удалены`,
+      );
+    }
+    await adminState.ctx.close();
+    delete adminState.ctx;
+    delete adminState.page;
+  });
+
+  // =====================================================================
+  await step('Мобильная витрина 390×844: меню, карточка товара, свайп, корзина', async () => {
+    const ctx = await browser.newContext({
+      viewport: { width: 390, height: 844 },
+      isMobile: true,
+      hasTouch: true,
+      deviceScaleFactor: 2,
+      locale: 'ru-RU',
+    });
+    const page = await ctx.newPage();
+    page.setDefaultTimeout(15000);
+    instrument(page, 'mobile');
+
+    await page.goto(`${base}/`, { waitUntil: 'domcontentloaded' });
+    await page.locator('.hero__title').waitFor();
+    await assertNoOverflow(page, 'главная mobile');
+    check(await page.locator('.header__menu-btn').isVisible(), 'на мобильном видна кнопка меню');
+    await page.locator('.header__menu-btn').click();
+    await page.locator('.mobile-menu').waitFor();
+    check(await page.locator('.mobile-menu__link').count() === 4, 'мобильное меню содержит 4 раздела');
+    await assertNoOverflow(page, 'мобильное меню');
+    await page.locator('.mobile-menu__close').click();
+    await page.locator('.mobile-menu').waitFor({ state: 'detached' });
+
+    await page.locator('.header__menu-btn').click();
+    await page.locator('.mobile-menu__link').filter({ hasText: 'Каталог' }).click();
+    await page.waitForURL((url) => url.pathname === '/catalog');
+    await waitForCardCount(page, totalSeedProducts);
+    await assertNoOverflow(page, 'каталог mobile');
+
+    await page.locator(`[data-testid="product-card"][href="/product/${af1.slug}"]`).click();
+    await page.locator('.pdp').waitFor();
+    await waitForCounter(page, '01/09');
+    await waitForSlide(page, af1.images[0].url);
+    check(await page.locator('.pdp__mobile-bar').isVisible(), 'на мобильном видна нижняя панель карточки товара');
+    const pdpBox = await page.locator('.pdp').boundingBox();
+    check(Boolean(pdpBox) && pdpBox.x >= -1 && pdpBox.width <= 391, 'карточка товара занимает экран без горизонтального выхода');
+    await assertNoOverflow(page, 'карточка товара mobile');
+
+    // Свайп влево → следующее фото, свайп вправо → предыдущее
+    await swipe(page, '.pdp-stage', 'left');
+    await waitForCounter(page, '02/09');
+    await waitForSlide(page, af1.images[1].url);
+    check(true, 'свайп влево переключает на фото 2');
+    await swipe(page, '.pdp-stage', 'right');
+    await waitForCounter(page, '01/09');
+    await waitForSlide(page, af1.images[0].url);
+    check(true, 'свайп вправо возвращает на фото 1');
+
+    await page.locator('.pdp-thumb').nth(5).click();
+    await waitForCounter(page, '06/09');
+    await waitForSlide(page, af1.images[5].url);
+    check(true, 'нажатие на миниатюру на мобильном переключает фото');
+
+    // Добавление в корзину и проверка, что уведомление не перекрывает нижнюю панель
+    await page.locator('.pdp-size:not(:disabled)').first().click();
+    await page.locator('.pdp-add').click();
+    const toast = page.locator('.toast').filter({ hasText: 'Товар добавлен в корзину' });
+    await toast.waitFor();
+    const toastBox = await toast.boundingBox();
+    const barBox = await page.locator('.pdp__mobile-bar').boundingBox();
+    check(
+      Boolean(toastBox && barBox) && toastBox.y + toastBox.height <= barBox.y + 1,
+      'уведомление о добавлении в корзину не перекрывает нижнюю панель карточки',
+    );
+    await page.getByRole('button', { name: 'Закрыть карточку товара', exact: true }).last().click();
+    await page.locator('.pdp-overlay').waitFor({ state: 'detached' });
+
+    await page.locator('.header__cart').click();
+    await page.locator('.cart-drawer').waitFor();
+    const drawerBox = await page.locator('.cart-drawer').boundingBox();
+    check(Boolean(drawerBox) && drawerBox.x >= -1 && drawerBox.width <= 391, 'корзина на мобильном помещается в экран');
+    check(await page.locator('.cart-item').count() === 1, 'мобильная корзина содержит добавленный товар');
+    await page.locator('.cart-drawer__submit').click();
+    await page.locator('#checkout-form').waitFor();
+    check(await page.locator('.cart-drawer__submit').isVisible(), 'кнопка подтверждения заказа видна на мобильном');
+    await assertNoOverflow(page, 'оформление заказа mobile');
+    await page.locator('.cart-drawer__close').click();
+    await page.locator('.cart-drawer').waitFor({ state: 'detached' });
+    await ctx.close();
+  });
+
+  // =====================================================================
+  await step('Мобильная админ-панель 390×844: вход, товары, форма редактирования, заказы', async () => {
+    const ctx = await browser.newContext({
+      viewport: { width: 390, height: 844 },
+      isMobile: true,
+      hasTouch: true,
+      deviceScaleFactor: 2,
+      locale: 'ru-RU',
+    });
+    const page = await ctx.newPage();
+    page.setDefaultTimeout(15000);
+    instrument(page, 'admin-mobile');
+
+    await loginAdmin(page);
+    await assertNoOverflow(page, 'админка: товары mobile');
+    const topbar = await page.evaluate(() => {
+      const side = document.querySelector('.admin__side');
+      const sideBox = side.getBoundingClientRect();
+      const collect = (selector) =>
+        Array.from(document.querySelectorAll(selector)).map((element) => {
+          const box = element.getBoundingClientRect();
+          const label = element.querySelector('span');
+          return {
+            left: box.left,
+            right: box.right,
+            width: box.width,
+            height: box.height,
+            labelDisplay: label ? getComputedStyle(label).display : null,
+            hasIcon: Boolean(element.querySelector('svg')),
+          };
+        });
+      return {
+        sideLeft: sideBox.left,
+        sideRight: sideBox.right,
+        viewport: window.innerWidth,
+        navLinks: collect('.admin__nav-link'),
+        sideLinks: collect('.admin__side-link'),
+      };
+    });
+    check(topbar.sideRight <= topbar.viewport + 0.5 && topbar.sideLeft >= -0.5, 'верхняя панель админки не выходит за экран');
+    check(
+      topbar.navLinks.length === 3 && topbar.navLinks.every((link) => link.width > 0 && link.right <= topbar.viewport + 0.5),
+      'иконки разделов админки полностью видны в верхней панели',
+    );
+    check(
+      topbar.sideLinks.length === 2 &&
+        topbar.sideLinks.every(
+          (link) => link.width >= 34 && link.width <= 40 && link.right <= topbar.viewport + 0.5 && link.labelDisplay === 'none' && link.hasIcon,
+        ),
+      'кнопки «Открыть сайт» и «Выйти» на мобильном показываются только иконками и не обрезаются',
+    );
+
+    await page.goto(`${base}/admin/products/${af1.id}/edit`, { waitUntil: 'domcontentloaded' });
+    await page.locator('.pform__grid').waitFor();
+    await page.waitForFunction((name) => document.querySelector('#product-name')?.value === name, af1.name);
+    const selectedCategory = await page
+      .locator('#product-category')
+      .evaluate((select) => select.options[select.selectedIndex]?.textContent?.trim());
+    check(selectedCategory === 'Кроссовки', 'мобильная форма редактирования показывает верную категорию товара');
+    const formMetrics = await page.evaluate(() => {
+      const title = document.querySelector('.admin-title');
+      const titleBox = title.getBoundingClientRect();
+      const bar = document.querySelector('.media-tile__bar');
+      return {
+        titleHeight: titleBox.height,
+        titleRight: titleBox.right,
+        viewport: window.innerWidth,
+        barColumns: getComputedStyle(bar).gridTemplateColumns.split(' ').length,
+        tiles: document.querySelectorAll('[data-testid="media-tile"]').length,
+      };
+    });
+    check(formMetrics.tiles === 9, 'мобильная форма редактирования показывает все 9 фото');
+    check(formMetrics.titleHeight < 50 && formMetrics.titleRight <= formMetrics.viewport, 'заголовок формы помещается в одну строку');
+    check(formMetrics.barColumns === 4, 'все 4 кнопки управления фото помещаются в ряд на мобильном');
+    await assertNoOverflow(page, 'админка: редактирование mobile');
+
+    await page.goto(`${base}/admin/orders`, { waitUntil: 'domcontentloaded' });
+    await page.locator('[data-testid="order-card"]').first().waitFor();
+    await assertNoOverflow(page, 'админка: заказы mobile');
+    await page.goto(`${base}/admin/categories`, { waitUntil: 'domcontentloaded' });
+    await page.locator('[data-testid="category-row"]').first().waitFor();
+    await assertNoOverflow(page, 'админка: категории mobile');
+    await ctx.close();
+  });
+
+  // =====================================================================
+  if (consoleErrors.length || pageErrors.length || badResponses.length) {
+    console.error('\nОшибки браузера:');
+    for (const entry of consoleErrors) console.error('  console:', entry);
+    for (const entry of pageErrors) console.error('  pageerror:', entry);
+    for (const entry of badResponses) console.error(`  http ${entry.status}: [${entry.label}] ${entry.url}`);
+  }
+  check(consoleErrors.length === 0, 'нет ошибок в консоли браузера');
+  check(pageErrors.length === 0, 'нет необработанных исключений на страницах');
+  check(badResponses.length === 0, 'нет неожиданных HTTP-ответов 4xx/5xx');
+
+  console.log(`\nE2E пройден: ${passed} проверок.`);
+} catch (error) {
+  console.error('\nE2E НЕ ПРОЙДЕН:', error?.stack || error);
+  if (serverLogs.length) {
+    console.error('\nПоследние строки журнала сервера:');
+    console.error(serverLogs.join('').split(/\r?\n/).slice(-25).join('\n'));
+  }
+  process.exitCode = 1;
+} finally {
+  try {
+    for (const ctx of browser?.contexts() ?? []) await ctx.close().catch(() => {});
+    if (browser) await browser.close();
+  } catch {
+    // ignore browser shutdown errors
+  }
+  await stopServer();
+  if (tmpDir) {
+    try {
+      await fsp.rm(tmpDir, { recursive: true, force: true, maxRetries: 6, retryDelay: 250 });
+    } catch (error) {
+      console.warn(`Не удалось удалить временную папку ${tmpDir}: ${error.message}`);
+    }
+  }
+  if (activeBase && process.exitCode) {
+    console.error(`Базовый URL упавшего запуска: ${activeBase}`);
+  }
+}
