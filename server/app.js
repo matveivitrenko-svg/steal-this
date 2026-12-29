@@ -127,7 +127,7 @@ function validateOrderRequest(raw, cfg) {
   return { name, phone, email, deliveryMethod, paymentMethod, city, address, comment };
 }
 
-export function createApp({ db, config: cfg }) {
+export function createApp({ db, config: cfg, onDataChanged, getPersistenceStatus }) {
   const app = express();
   if (cfg.trustProxy) app.set('trust proxy', 1);
   app.disable('x-powered-by');
@@ -162,6 +162,23 @@ export function createApp({ db, config: cfg }) {
   );
   app.use(express.json({ limit: '100kb' }));
   app.use(cookieParser());
+
+  if (typeof onDataChanged === 'function') {
+    app.use((req, res, next) => {
+      if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) {
+        res.on('finish', () => {
+          if (res.statusCode < 200 || res.statusCode >= 400) return;
+          if (!req.path.startsWith('/api/admin/') && req.path !== '/api/orders') return;
+          try {
+            onDataChanged(req);
+          } catch (error) {
+            console.error('[STEAL this.] Ошибка запуска синхронизации данных:', error.message);
+          }
+        });
+      }
+      next();
+    });
+  }
 
   const upload = multer({
     storage: multer.memoryStorage(),
@@ -204,7 +221,22 @@ export function createApp({ db, config: cfg }) {
   // ---------- Public API ----------
 
   app.get('/api/health', (req, res) => {
-    res.json({ ok: true, time: new Date().toISOString() });
+    const payload = { ok: true, time: new Date().toISOString() };
+    if (typeof getPersistenceStatus === 'function') {
+      const info = getPersistenceStatus();
+      if (info) {
+        payload.persistence = {
+          enabled: Boolean(info.enabled),
+          pending: Boolean(info.pending),
+          syncing: Boolean(info.syncing),
+          synced: Boolean(info.lastSyncedAt),
+          lastSyncedAt: info.lastSyncedAt ?? null,
+          lastCommit: info.lastCommit ?? null,
+          hasError: Boolean(info.lastError),
+        };
+      }
+    }
+    res.json(payload);
   });
 
   app.get('/api/storefront', (req, res) => {

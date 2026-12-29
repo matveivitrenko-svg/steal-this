@@ -34,6 +34,11 @@ export function loadConfig(overrides = {}) {
     freeShippingThreshold: 100,
     shippingCost: 10,
     nodeEnv: process.env.NODE_ENV || 'development',
+    githubDataToken: (process.env.GITHUB_DATA_TOKEN || '').trim(),
+    githubDataRepo: (process.env.GITHUB_DATA_REPO || '').trim(),
+    githubDataBranch: (process.env.GITHUB_DATA_BRANCH || 'main').trim() || 'main',
+    githubDataRemoteUrl: (process.env.GITHUB_DATA_REMOTE_URL || '').trim(),
+    githubApiUrl: (process.env.GITHUB_API_URL || 'https://api.github.com').trim(),
     ...overrides,
   };
 }

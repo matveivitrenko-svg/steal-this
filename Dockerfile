@@ -18,6 +18,11 @@ ENV NODE_ENV=production \
     UPLOAD_DIR=/app/data/uploads
 WORKDIR /app
 
+# git нужен для резервного копирования данных в приватный GitHub-репозиторий (GITHUB_DATA_*).
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends git ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev && npm cache clean --force
 

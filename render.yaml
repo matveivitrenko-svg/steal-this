@@ -20,3 +20,11 @@ services:
         value: admin
       - key: ADMIN_PASSWORD
         sync: false
+      # Приватный репозиторий для постоянного хранения базы и фото (файловая система Render free временная).
+      # Репозиторий должен быть создан заранее; токен с доступом к нему задаётся в панели Render.
+      - key: GITHUB_DATA_REPO
+        value: matveivitrenko-svg/steal-this-data
+      - key: GITHUB_DATA_BRANCH
+        value: main
+      - key: GITHUB_DATA_TOKEN
+        sync: false
