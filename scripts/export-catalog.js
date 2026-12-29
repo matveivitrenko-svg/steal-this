@@ -10,7 +10,12 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { config } from '../server/config.js';
 import { openDatabase } from '../server/db.js';
-import { readColors, readSizes } from '../server/catalog.js';
+import {
+  isOrderableStockStatus,
+  productStockStatus,
+  readColors,
+  readSizes,
+} from '../server/catalog.js';
 
 const snapshotDir = config.snapshotDir;
 const snapshotUploadsDir = path.join(snapshotDir, 'uploads');
@@ -26,7 +31,7 @@ try {
 
   const productRows = db
     .prepare(
-      `SELECT id, slug, name, price, description, category_id, in_stock, is_popular,
+      `SELECT id, slug, name, price, description, category_id, in_stock, stock_status, is_popular,
               sizes, colors, created_at, updated_at
        FROM products ORDER BY id ASC`,
     )
@@ -54,20 +59,24 @@ try {
     imagesByProduct.set(img.product_id, list);
   }
 
-  const products = productRows.map((row) => ({
-    slug: row.slug,
-    name: row.name,
-    price: row.price,
-    description: row.description,
-    category: categoryById.get(row.category_id),
-    inStock: Boolean(row.in_stock),
-    isPopular: Boolean(row.is_popular),
-    sizes: readSizes(row.sizes),
-    colors: readColors(row.colors),
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
-    images: imagesByProduct.get(row.id) ?? [],
-  }));
+  const products = productRows.map((row) => {
+    const stockStatus = productStockStatus(row);
+    return {
+      slug: row.slug,
+      name: row.name,
+      price: row.price,
+      description: row.description,
+      category: categoryById.get(row.category_id),
+      inStock: isOrderableStockStatus(stockStatus),
+      stockStatus,
+      isPopular: Boolean(row.is_popular),
+      sizes: readSizes(row.sizes),
+      colors: readColors(row.colors),
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+      images: imagesByProduct.get(row.id) ?? [],
+    };
+  });
 
   await fs.mkdir(snapshotUploadsDir, { recursive: true });
 

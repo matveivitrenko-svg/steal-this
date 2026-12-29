@@ -26,7 +26,19 @@ import { useToast } from '../../context/ToastContext';
 import { usePageTitle } from '../../hooks/usePageTitle';
 import { api, ApiError } from '../../lib/api';
 import { cx, formatPrice } from '../../lib/format';
-import type { Product } from '../../types';
+import {
+  normalizeStockStatus,
+  productStockStatus,
+  STOCK_LABELS,
+  STOCK_OPTIONS,
+} from '../../lib/stock';
+import type { Product, StockStatus } from '../../types';
+
+const STOCK_DESCRIPTIONS: Record<StockStatus, string> = {
+  in_stock: 'Покупатели смогут добавить товар в корзину и оформить заказ.',
+  on_order: 'Товар можно заказать — привезём и отправим в течение 1–14 дней.',
+  out_of_stock: 'Товар останется в каталоге с пометкой «Нет в наличии», покупка недоступна.',
+};
 
 const MAX_IMAGES = 12;
 const MAX_IMAGE_MB = 12;
@@ -71,7 +83,7 @@ export default function AdminProductForm() {
   const [description, setDescription] = useState('');
   const [sizesText, setSizesText] = useState('');
   const [colorsText, setColorsText] = useState('');
-  const [inStock, setInStock] = useState(true);
+  const [stockStatus, setStockStatus] = useState<StockStatus>('in_stock');
   const [isPopular, setIsPopular] = useState(false);
   const [gallery, setGallery] = useState<GalleryItem[]>([]);
   const [mainRef, setMainRef] = useState('');
@@ -113,7 +125,7 @@ export default function AdminProductForm() {
       setDescription(product.description);
       setSizesText(product.sizes.join(', '));
       setColorsText(product.colors.join(', '));
-      setInStock(product.inStock);
+      setStockStatus(productStockStatus(product));
       setIsPopular(product.isPopular);
       const items: GalleryItem[] = product.images.map((image) => ({
         key: `existing-${image.id}`,
@@ -322,7 +334,8 @@ export default function AdminProductForm() {
       description: description.trim(),
       sizes,
       colors,
-      inStock,
+      stockStatus,
+      inStock: stockStatus !== 'out_of_stock',
       isPopular,
       imageOrder: orderRefs,
       mainRef: mappedMain,
@@ -626,16 +639,29 @@ export default function AdminProductForm() {
                 </label>
 
                 <div className="toggle-list">
-                  <div className="toggle-row">
+                  <div className="toggle-row toggle-row--stock">
                     <div>
-                      <b>В наличии</b>
-                      <span>Покупатели смогут добавить товар в корзину и оформить заказ.</span>
+                      <b>Наличие</b>
+                      <span>{STOCK_DESCRIPTIONS[stockStatus]}</span>
                     </div>
-                    <Toggle
-                      checked={inStock}
-                      onChange={setInStock}
-                      label="Товар в наличии"
-                    />
+                    <label className="stock-select stock-select--form">
+                      <span className="sr-only">Статус наличия товара</span>
+                      <select
+                        id={inputId('stock')}
+                        value={stockStatus}
+                        onChange={(event) => {
+                          const next = normalizeStockStatus(event.target.value);
+                          if (next) setStockStatus(next);
+                        }}
+                        aria-label="Статус наличия товара"
+                      >
+                        {STOCK_OPTIONS.map((option) => (
+                          <option key={option.value} value={option.value}>
+                            {STOCK_LABELS[option.value]}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
                   </div>
                   <div className="toggle-row">
                     <div>

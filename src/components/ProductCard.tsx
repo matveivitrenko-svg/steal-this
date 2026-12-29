@@ -4,6 +4,11 @@ import { ArrowUpRight } from 'lucide-react';
 import type { Product } from '../types';
 import { colorSwatch } from '../lib/colors';
 import { cx, formatPrice } from '../lib/format';
+import {
+  isOrderableStockStatus,
+  productStockStatus,
+  STOCK_LABELS,
+} from '../lib/stock';
 
 interface ProductCardProps {
   product: Product;
@@ -13,13 +18,19 @@ interface ProductCardProps {
 
 export function ProductCard({ product, isNew = false, index = 0 }: ProductCardProps) {
   const location = useLocation();
+  const stockStatus = productStockStatus(product);
+  const orderable = isOrderableStockStatus(stockStatus);
 
   return (
     <Link
       to={`/product/${product.slug}`}
       state={{ backgroundLocation: location }}
-      className={cx('product-card', !product.inStock && 'is-out')}
-      aria-label={`${product.name} — ${formatPrice(product.price)}. Открыть подробную карточку товара`}
+      className={cx(
+        'product-card',
+        !orderable && 'is-out',
+        stockStatus === 'on_order' && 'is-on-order',
+      )}
+      aria-label={`${product.name} — ${formatPrice(product.price)}. ${STOCK_LABELS[stockStatus]}. Открыть подробную карточку товара`}
       style={{ '--card-index': index } as CSSProperties}
       data-testid="product-card"
     >
@@ -33,8 +44,9 @@ export function ProductCard({ product, isNew = false, index = 0 }: ProductCardPr
           decoding="async"
         />
         <div className="product-card__badges">
-          {isNew && product.inStock && <span className="badge badge--new">NEW</span>}
-          {!product.inStock && <span className="badge badge--out">Нет в наличии</span>}
+          {isNew && stockStatus === 'in_stock' && <span className="badge badge--new">NEW</span>}
+          {stockStatus === 'on_order' && <span className="badge badge--order">Под заказ</span>}
+          {stockStatus === 'out_of_stock' && <span className="badge badge--out">Нет в наличии</span>}
         </div>
         {product.colors.length > 0 && (
           <div
@@ -57,9 +69,15 @@ export function ProductCard({ product, isNew = false, index = 0 }: ProductCardPr
       <div className="product-card__info">
         <div className="product-card__meta">
           <span className="product-card__cat">{product.categoryName}</span>
-          <span className={cx('stock-note', !product.inStock && 'is-out')}>
+          <span
+            className={cx(
+              'stock-note',
+              stockStatus === 'out_of_stock' && 'is-out',
+              stockStatus === 'on_order' && 'is-order',
+            )}
+          >
             <i aria-hidden="true" />
-            {product.inStock ? 'В наличии' : 'Нет в наличии'}
+            {STOCK_LABELS[stockStatus]}
           </span>
         </div>
         <h3 className="product-card__name">{product.name}</h3>

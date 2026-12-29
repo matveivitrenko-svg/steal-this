@@ -1,5 +1,26 @@
 import { HttpError } from './errors.js';
 
+export const STOCK_STATUSES = ['in_stock', 'on_order', 'out_of_stock'];
+
+export function normalizeStockStatus(value) {
+  return STOCK_STATUSES.includes(value) ? value : null;
+}
+
+export function isOrderableStockStatus(status) {
+  return status !== 'out_of_stock';
+}
+
+export function productStockStatus(row) {
+  return normalizeStockStatus(row?.stock_status) ?? (row?.in_stock ? 'in_stock' : 'out_of_stock');
+}
+
+export function stockStatusFromInput(raw) {
+  if (raw?.stockStatus !== undefined && raw?.stockStatus !== null && raw?.stockStatus !== '') {
+    return normalizeStockStatus(raw.stockStatus);
+  }
+  return raw?.inStock ? 'in_stock' : 'out_of_stock';
+}
+
 const TRANSLIT = {
   а: 'a', б: 'b', в: 'v', г: 'g', д: 'd', е: 'e', ё: 'e', ж: 'zh', з: 'z', и: 'i', й: 'y',
   к: 'k', л: 'l', м: 'm', н: 'n', о: 'o', п: 'p', р: 'r', с: 's', т: 't', у: 'u', ф: 'f',
@@ -118,6 +139,7 @@ function mapImages(rows) {
 export function serializeProduct(productRow, categoryName, imageRows) {
   const images = mapImages(imageRows);
   const main = images.find((img) => img.isMain) ?? images[0];
+  const stockStatus = productStockStatus(productRow);
   return {
     id: productRow.id,
     slug: productRow.slug,
@@ -126,7 +148,8 @@ export function serializeProduct(productRow, categoryName, imageRows) {
     description: productRow.description,
     categoryId: productRow.category_id,
     categoryName,
-    inStock: Boolean(productRow.in_stock),
+    inStock: isOrderableStockStatus(stockStatus),
+    stockStatus,
     isPopular: Boolean(productRow.is_popular),
     sizes: readSizes(productRow.sizes),
     colors: readColors(productRow.colors),
@@ -255,6 +278,11 @@ export function validateProductInput(db, raw) {
     fields.colors = error.message;
   }
 
+  const stockStatus = stockStatusFromInput(raw);
+  if (!stockStatus) {
+    fields.stockStatus = 'Выберите статус: «В наличии», «Под заказ» или «Нет в наличии».';
+  }
+
   if (Object.keys(fields).length > 0) {
     throw new HttpError(422, 'Проверьте правильность заполнения полей.', fields);
   }
@@ -264,7 +292,8 @@ export function validateProductInput(db, raw) {
     price,
     description,
     categoryId,
-    inStock: Boolean(raw.inStock),
+    stockStatus,
+    inStock: isOrderableStockStatus(stockStatus),
     isPopular: Boolean(raw.isPopular),
     sizes,
     colors,

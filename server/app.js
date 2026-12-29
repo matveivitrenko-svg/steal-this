@@ -19,6 +19,9 @@ import {
   readColors,
   parseImageRef,
   uniqueSlug,
+  normalizeStockStatus,
+  productStockStatus,
+  isOrderableStockStatus,
 } from './catalog.js';
 import {
   SESSION_COOKIE,
@@ -253,7 +256,7 @@ export function createApp({ db, config: cfg }) {
       if (!product) {
         throw new HttpError(409, 'Один из товаров больше не существует. Обновите корзину и попробуйте снова.');
       }
-      if (!product.in_stock) {
+      if (!isOrderableStockStatus(productStockStatus(product))) {
         throw new HttpError(
           409,
           `Товар «${product.name}» закончился. Удалите его из корзины, чтобы продолжить оформление.`,
@@ -452,8 +455,8 @@ export function createApp({ db, config: cfg }) {
       const info = db
         .prepare(
           `INSERT INTO products
-            (slug, name, price, description, category_id, in_stock, is_popular, sizes, colors, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            (slug, name, price, description, category_id, in_stock, stock_status, is_popular, sizes, colors, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
         .run(
           slug,
@@ -462,6 +465,7 @@ export function createApp({ db, config: cfg }) {
           fields.description,
           fields.categoryId,
           fields.inStock ? 1 : 0,
+          fields.stockStatus,
           fields.isPopular ? 1 : 0,
           JSON.stringify(fields.sizes),
           JSON.stringify(fields.colors),
@@ -566,7 +570,7 @@ export function createApp({ db, config: cfg }) {
       db.exec('BEGIN IMMEDIATE');
       db.prepare(
         `UPDATE products
-         SET name = ?, price = ?, description = ?, category_id = ?, in_stock = ?, is_popular = ?,
+         SET name = ?, price = ?, description = ?, category_id = ?, in_stock = ?, stock_status = ?, is_popular = ?,
              sizes = ?, colors = ?, updated_at = ?
          WHERE id = ?`,
       ).run(
@@ -575,6 +579,7 @@ export function createApp({ db, config: cfg }) {
         fields.description,
         fields.categoryId,
         fields.inStock ? 1 : 0,
+        fields.stockStatus,
         fields.isPopular ? 1 : 0,
         JSON.stringify(fields.sizes),
         JSON.stringify(fields.colors),
@@ -631,12 +636,22 @@ export function createApp({ db, config: cfg }) {
   app.patch('/api/admin/products/:id/stock', adminOnly, (req, res) => {
     const id = Number(req.params.id);
     if (!Number.isInteger(id) || id <= 0) throw new HttpError(400, 'Некорректный идентификатор товара.');
-    if (typeof req.body?.inStock !== 'boolean') {
-      throw new HttpError(422, 'Поле inStock должно быть логическим значением.');
+
+    let stockStatus = null;
+    if (req.body?.stockStatus !== undefined) {
+      stockStatus = normalizeStockStatus(req.body.stockStatus);
+      if (!stockStatus) {
+        throw new HttpError(422, 'Статус наличия должен быть: in_stock, on_order или out_of_stock.');
+      }
+    } else if (typeof req.body?.inStock === 'boolean') {
+      stockStatus = req.body.inStock ? 'in_stock' : 'out_of_stock';
+    } else {
+      throw new HttpError(422, 'Укажите stockStatus или логическое поле inStock.');
     }
+
     const info = db
-      .prepare('UPDATE products SET in_stock = ?, updated_at = ? WHERE id = ?')
-      .run(req.body.inStock ? 1 : 0, new Date().toISOString(), id);
+      .prepare('UPDATE products SET in_stock = ?, stock_status = ?, updated_at = ? WHERE id = ?')
+      .run(isOrderableStockStatus(stockStatus) ? 1 : 0, stockStatus, new Date().toISOString(), id);
     if (info.changes === 0) throw new HttpError(404, 'Товар не найден.');
     res.json({ product: getProductById(db, id) });
   });

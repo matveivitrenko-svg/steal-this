@@ -49,6 +49,7 @@ export function migrate(db) {
       description TEXT NOT NULL DEFAULT '',
       category_id INTEGER NOT NULL REFERENCES categories(id) ON DELETE RESTRICT,
       in_stock INTEGER NOT NULL DEFAULT 1 CHECK (in_stock IN (0, 1)),
+      stock_status TEXT NOT NULL DEFAULT 'in_stock' CHECK (stock_status IN ('in_stock', 'on_order', 'out_of_stock')),
       is_popular INTEGER NOT NULL DEFAULT 0 CHECK (is_popular IN (0, 1)),
       sizes TEXT NOT NULL DEFAULT '[]',
       colors TEXT NOT NULL DEFAULT '[]',
@@ -106,6 +107,13 @@ export function migrate(db) {
   // Lightweight migrations for databases created before product colors were added.
   if (!hasColumn(db, 'products', 'colors')) {
     db.exec("ALTER TABLE products ADD COLUMN colors TEXT NOT NULL DEFAULT '[]'");
+  }
+  if (!hasColumn(db, 'products', 'stock_status')) {
+    db.exec(
+      "ALTER TABLE products ADD COLUMN stock_status TEXT NOT NULL DEFAULT 'in_stock' CHECK (stock_status IN ('in_stock', 'on_order', 'out_of_stock'))",
+    );
+    // Preserve previous two-state availability: in stock stays in stock, everything else becomes out of stock.
+    db.exec("UPDATE products SET stock_status = CASE WHEN in_stock = 1 THEN 'in_stock' ELSE 'out_of_stock' END");
   }
   if (!hasColumn(db, 'order_items', 'color')) {
     db.exec('ALTER TABLE order_items ADD COLUMN color TEXT');

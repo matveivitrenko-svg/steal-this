@@ -12,7 +12,9 @@ import { Footer, ServiceStrip } from '../components/Footer';
 import { ProductCard } from '../components/ProductCard';
 import { useStore } from '../context/StoreContext';
 import { usePageTitle } from '../hooks/usePageTitle';
+import { TELEGRAM_MANAGER_URL } from '../lib/contacts';
 import { formatPrice, plural } from '../lib/format';
+import { productStockStatus } from '../lib/stock';
 
 const MARQUEE_ITEMS = [
   'NEW DROP 01',
@@ -67,11 +69,13 @@ function SectionHead({
   label,
   title,
   linkLabel = 'Весь каталог',
+  to = '/catalog',
 }: {
   index: string;
   label: string;
   title: ReactNode;
   linkLabel?: string;
+  to?: string;
 }) {
   return (
     <div className="section-head">
@@ -82,7 +86,7 @@ function SectionHead({
         </p>
         <h2 className="section-title">{title}</h2>
       </div>
-      <Link to="/catalog" className="section-link">
+      <Link to={to} className="section-link">
         {linkLabel}
         <span className="section-link__circle">
           <ArrowUpRight size={19} aria-hidden="true" />
@@ -130,6 +134,11 @@ export default function HomePage() {
     const rest = products.filter((product) => !product.isPopular);
     return [...flagged, ...rest].slice(0, 4);
   }, [products]);
+
+  const onOrder = useMemo(
+    () => products.filter((product) => productStockStatus(product) === 'on_order').slice(0, 4),
+    [products],
+  );
 
   const openHeroProduct = () => {
     if (!heroProduct) return;
@@ -390,6 +399,56 @@ export default function HomePage() {
               <div className="state-block state-block--soft">
                 <h3>Хиты уже выбирают</h3>
                 <p>Совсем скоро здесь появятся вещи, которые разбирают первыми.</p>
+              </div>
+            )}
+          </div>
+        </section>
+
+        <section id="on-order" className="section section--on-order">
+          <div className="container">
+            <SectionHead
+              index="04"
+              label="Под заказ"
+              title={
+                <>
+                  Привезём под заказ<span className="text-accent">.</span>
+                </>
+              }
+              to="/catalog?stock=on_order"
+              linkLabel="Все под заказ"
+            />
+            {loading ? (
+              <div className="product-grid product-grid--home">
+                {[0, 1, 2, 3].map((item) => (
+                  <ProductSkeleton key={item} />
+                ))}
+              </div>
+            ) : onOrder.length > 0 ? (
+              <div className="product-grid product-grid--home">
+                {onOrder.map((product, index) => (
+                  <ProductCard
+                    key={product.id}
+                    product={product}
+                    isNew={newestIds.has(product.id)}
+                    index={index}
+                  />
+                ))}
+              </div>
+            ) : (
+              <div className="state-block state-block--soft">
+                <h3>Сейчас всё в наличии</h3>
+                <p>
+                  Товаров под заказ пока нет. Если нужной вещи нет в каталоге — напишите менеджеру,
+                  привезём под заказ.
+                </p>
+                <a
+                  className="btn btn--dark"
+                  href={TELEGRAM_MANAGER_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Написать менеджеру
+                </a>
               </div>
             )}
           </div>

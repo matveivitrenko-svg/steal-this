@@ -532,6 +532,11 @@
   text-align: center;
 }
 
+.pdp-order-note {
+  color: var(--accent-deep);
+  font-weight: 650;
+}
+
 .pdp-desc {
   margin-top: 28px;
   padding-top: 24px;

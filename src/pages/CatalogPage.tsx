@@ -21,6 +21,22 @@ import { ProductCard } from '../components/ProductCard';
 import { useStore } from '../context/StoreContext';
 import { usePageTitle } from '../hooks/usePageTitle';
 import { cx, formatCount } from '../lib/format';
+import { productStockStatus, STOCK_LABELS } from '../lib/stock';
+import type { StockStatus } from '../types';
+
+type StockFilter = StockStatus | null;
+
+const STOCK_FILTERS: Array<{ value: StockStatus; param: string; label: string }> = [
+  { value: 'in_stock', param: '1', label: STOCK_LABELS.in_stock },
+  { value: 'on_order', param: 'on_order', label: STOCK_LABELS.on_order },
+  { value: 'out_of_stock', param: 'out_of_stock', label: STOCK_LABELS.out_of_stock },
+];
+
+function parseStockParam(value: string | null): StockFilter {
+  if (value === '1' || value === 'in_stock') return 'in_stock';
+  if (value === 'on_order' || value === 'out_of_stock') return value;
+  return null;
+}
 
 const SORT_OPTIONS = [
   { value: 'new', label: 'Сначала новые' },
@@ -51,7 +67,7 @@ export default function CatalogPage() {
   const q = searchParams.get('q') ?? '';
   const catParam = searchParams.get('cat') ?? 'all';
   const sort = searchParams.get('sort') ?? 'new';
-  const onlyInStock = searchParams.get('stock') === '1';
+  const stockFilter = parseStockParam(searchParams.get('stock'));
   const [queryInput, setQueryInput] = useState(q);
 
   useEffect(() => {
@@ -97,13 +113,13 @@ export default function CatalogPage() {
   };
 
   const activeSort = SORT_OPTIONS.some((option) => option.value === sort) ? sort : 'new';
-  const hasActiveFilters = Boolean(q.trim()) || catParam !== 'all' || onlyInStock || activeSort !== 'new';
+  const hasActiveFilters = Boolean(q.trim()) || catParam !== 'all' || Boolean(stockFilter) || activeSort !== 'new';
 
   const filtered = useMemo(() => {
     const needle = q.trim().toLowerCase();
     const list = products.filter((product) => {
       if (catParam !== 'all' && String(product.categoryId) !== catParam) return false;
-      if (onlyInStock && !product.inStock) return false;
+      if (stockFilter && productStockStatus(product) !== stockFilter) return false;
       if (!needle) return true;
       return `${product.name} ${product.categoryName} ${product.description}`
         .toLowerCase()
@@ -119,7 +135,7 @@ export default function CatalogPage() {
       }
       return byNew;
     });
-  }, [products, q, catParam, onlyInStock, activeSort]);
+  }, [products, q, catParam, stockFilter, activeSort]);
 
   const shownLabel =
     loading || error
@@ -181,17 +197,26 @@ export default function CatalogPage() {
               </label>
 
               <div className="catalog-toolbar__controls">
-                <button
-                  type="button"
-                  className={cx('filter-pill', onlyInStock && 'is-active')}
-                  aria-pressed={onlyInStock}
-                  onClick={() => patchParams({ stock: onlyInStock ? null : '1' })}
-                >
-                  <span className="filter-pill__check" aria-hidden="true">
-                    {onlyInStock && <Check size={13} strokeWidth={3} />}
-                  </span>
-                  В наличии
-                </button>
+                <div className="stock-filters" role="group" aria-label="Фильтр по наличию">
+                  {STOCK_FILTERS.map((filter) => {
+                    const active = stockFilter === filter.value;
+                    return (
+                      <button
+                        key={filter.value}
+                        type="button"
+                        className={cx('filter-pill', active && 'is-active')}
+                        aria-pressed={active}
+                        data-stock={filter.value}
+                        onClick={() => patchParams({ stock: active ? null : filter.param })}
+                      >
+                        <span className="filter-pill__check" aria-hidden="true">
+                          {active && <Check size={13} strokeWidth={3} />}
+                        </span>
+                        {filter.label}
+                      </button>
+                    );
+                  })}
+                </div>
 
                 <label className="select-field">
                   <span className="sr-only">Сортировка товаров</span>

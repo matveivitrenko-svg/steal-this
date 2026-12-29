@@ -25,6 +25,11 @@ import { useToast } from '../context/ToastContext';
 import { useDialog } from '../hooks/useDialog';
 import { colorSwatch } from '../lib/colors';
 import { cx, formatPrice } from '../lib/format';
+import {
+  isOrderableStockStatus,
+  productStockStatus,
+  STOCK_LABELS,
+} from '../lib/stock';
 
 interface DragState {
   pointerId: number;
@@ -42,6 +47,8 @@ export function ProductModal() {
   const { showToast } = useToast();
 
   const product = products.find((item) => item.slug === slug);
+  const stockStatus = product ? productStockStatus(product) : null;
+  const orderable = stockStatus !== null && isOrderableStockStatus(stockStatus);
   const backgroundLocation = (location.state as { backgroundLocation?: unknown } | null)
     ?.backgroundLocation;
 
@@ -185,7 +192,7 @@ export function ProductModal() {
   };
 
   const handleAdd = () => {
-    if (!product || !product.inStock) return;
+    if (!product || !orderable) return;
     if (product.colors.length > 0 && !selectedColor) {
       setColorError(true);
       const firstColor = dialogRef.current?.querySelector<HTMLButtonElement>('.pdp-color');
@@ -361,9 +368,15 @@ export function ProductModal() {
             <div className="pdp__info">
               <div className="pdp-meta">
                 <span className="pdp-cat">{product.categoryName}</span>
-                <span className={cx('stock-note', !product.inStock && 'is-out')}>
+                <span
+                  className={cx(
+                    'stock-note',
+                    stockStatus === 'out_of_stock' && 'is-out',
+                    stockStatus === 'on_order' && 'is-order',
+                  )}
+                >
                   <i aria-hidden="true" />
-                  {product.inStock ? 'В наличии' : 'Нет в наличии'}
+                  {stockStatus ? STOCK_LABELS[stockStatus] : STOCK_LABELS.in_stock}
                 </span>
               </div>
 
@@ -376,7 +389,7 @@ export function ProductModal() {
                 <fieldset className={cx('pdp-sizes pdp-colors', colorError && 'has-error')}>
                   <legend>
                     <span>Цвет</span>
-                    <em>{selectedColor ? selectedColor : product.inStock ? 'Выберите цвет' : 'Нет в наличии'}</em>
+                    <em>{selectedColor ? selectedColor : orderable ? 'Выберите цвет' : 'Нет в наличии'}</em>
                   </legend>
                   <div className="pdp-colors__grid">
                     {product.colors.map((color) => (
@@ -385,7 +398,7 @@ export function ProductModal() {
                         type="button"
                         className={cx('pdp-color', selectedColor === color && 'is-selected')}
                         aria-pressed={selectedColor === color}
-                        disabled={!product.inStock}
+                        disabled={!orderable}
                         onClick={() => {
                           setSelectedColor(color);
                           setColorError(false);
@@ -412,7 +425,7 @@ export function ProductModal() {
                 <fieldset className={cx('pdp-sizes', sizeError && 'has-error')}>
                   <legend>
                     <span>Размер</span>
-                    <em>{selectedSize ? selectedSize : product.inStock ? 'Выберите размер' : 'Нет в наличии'}</em>
+                    <em>{selectedSize ? selectedSize : orderable ? 'Выберите размер' : 'Нет в наличии'}</em>
                   </legend>
                   <div className="pdp-sizes__grid">
                     {product.sizes.map((size) => (
@@ -421,7 +434,7 @@ export function ProductModal() {
                         type="button"
                         className={cx('pdp-size', selectedSize === size && 'is-selected')}
                         aria-pressed={selectedSize === size}
-                        disabled={!product.inStock}
+                        disabled={!orderable}
                         onClick={() => {
                           setSelectedSize(size);
                           setSizeError(false);
@@ -443,9 +456,9 @@ export function ProductModal() {
                 type="button"
                 className="btn btn--dark btn--lg pdp-add"
                 onClick={handleAdd}
-                disabled={!product.inStock}
+                disabled={!orderable}
               >
-                {product.inStock ? (
+                {orderable ? (
                   <>
                     <ShoppingBag size={19} aria-hidden="true" />
                     <span>Добавить в корзину</span>
@@ -455,7 +468,12 @@ export function ProductModal() {
                   'Нет в наличии'
                 )}
               </button>
-              {!product.inStock && (
+              {stockStatus === 'on_order' && (
+                <p className="pdp-out-note pdp-order-note">
+                  Под заказ: привезём и отправим в течение 1–14 дней.
+                </p>
+              )}
+              {stockStatus === 'out_of_stock' && (
                 <p className="pdp-out-note">
                   Эта вещь закончилась. Загляните в каталог — там есть ещё хорошее.
                 </p>
@@ -473,7 +491,7 @@ export function ProductModal() {
                   <ShieldCheck size={20} aria-hidden="true" />
                   <div>
                     <b>Оригинал и реплики</b>
-                    <span>Обе версии в наличии — проверяем качество</span>
+                    <span>Обе версии — проверяем качество перед отправкой</span>
                   </div>
                 </li>
                 <li>

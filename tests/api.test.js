@@ -7,7 +7,7 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import sharp from 'sharp';
 import { loadConfig } from '../server/config.js';
-import { openDatabase } from '../server/db.js';
+import { migrate, openDatabase } from '../server/db.js';
 import { ensureAdmin } from '../server/auth.js';
 import { createApp } from '../server/app.js';
 
@@ -135,6 +135,55 @@ after(async () => {
 });
 
 // ---------- tests ----------
+
+test('migration adds stock_status and preserves legacy in_stock values', () => {
+  const legacy = new DatabaseSync(':memory:');
+  try {
+    legacy.exec(`
+      CREATE TABLE categories (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL COLLATE NOCASE UNIQUE,
+        created_at TEXT NOT NULL
+      );
+      CREATE TABLE products (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        slug TEXT NOT NULL UNIQUE,
+        name TEXT NOT NULL,
+        price INTEGER NOT NULL CHECK (price >= 0),
+        description TEXT NOT NULL DEFAULT '',
+        category_id INTEGER NOT NULL REFERENCES categories(id) ON DELETE RESTRICT,
+        in_stock INTEGER NOT NULL DEFAULT 1 CHECK (in_stock IN (0, 1)),
+        is_popular INTEGER NOT NULL DEFAULT 0 CHECK (is_popular IN (0, 1)),
+        sizes TEXT NOT NULL DEFAULT '[]',
+        colors TEXT NOT NULL DEFAULT '[]',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+    `);
+    legacy.prepare('INSERT INTO categories (name, created_at) VALUES (?, ?)').run('Кроссовки', '2026-01-01');
+    const insert = legacy.prepare(
+      `INSERT INTO products (slug, name, price, category_id, in_stock, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    );
+    insert.run('legacy-in-stock', 'В наличии', 10, 1, 1, '2026-01-01', '2026-01-01');
+    insert.run('legacy-out', 'Нет в наличии', 20, 1, 0, '2026-01-01', '2026-01-01');
+
+    migrate(legacy);
+    const rows = legacy
+      .prepare('SELECT slug, in_stock, stock_status FROM products ORDER BY id ASC')
+      .all()
+      .map((row) => ({ ...row }));
+    assert.deepEqual(rows, [
+      { slug: 'legacy-in-stock', in_stock: 1, stock_status: 'in_stock' },
+      { slug: 'legacy-out', in_stock: 0, stock_status: 'out_of_stock' },
+    ]);
+
+    // Repeated migration is safe.
+    migrate(legacy);
+  } finally {
+    legacy.close();
+  }
+});
 
 test('health, storefront and security headers', async () => {
   const health = await req('GET', '/api/health');
@@ -324,6 +373,7 @@ test('creating a product: upload, order, main photo selection and file storage',
   assert.equal(product.categoryId, state.shoes.id);
   assert.equal(product.categoryName, 'Кроссовки');
   assert.equal(product.inStock, true);
+  assert.equal(product.stockStatus, 'in_stock');
   assert.equal(product.isPopular, true);
   assert.deepEqual(product.sizes, ['41', '42', '43']);
   assert.deepEqual(product.colors, ['Чёрный', 'Белый', 'Красный']);
@@ -449,6 +499,14 @@ test('product creation validation: fields, MIME types, image references and limi
   ]);
   assert.equal(fractional.status, 422);
   assert.ok(fractional.data.fields.price);
+
+  // Stock status must be one of the three supported values.
+  const badStockStatus = await createProduct(
+    { ...basePayload, stockStatus: 'preorder' },
+    [file('ok.png', 'image/png', png)],
+  );
+  assert.equal(badStockStatus.status, 422);
+  assert.ok(badStockStatus.data.fields.stockStatus);
 
   // Color names are limited in length
   const longColor = await createProduct(
@@ -648,7 +706,7 @@ test('editing a product: reorder, replace main photo, add and delete files', asy
       description: 'Второй товар.',
       categoryId: state.shoes.id,
       sizes: '',
-      inStock: true,
+      stockStatus: 'on_order',
       isPopular: true,
       imageOrder: ['new:0'],
       mainRef: 'new:0',
@@ -661,19 +719,52 @@ test('editing a product: reorder, replace main photo, add and delete files', asy
   assert.match(state.product2.slug, /^testovyy-krossovok-2(-\d+)?$/);
   assert.deepEqual(state.product2.sizes, []);
   assert.deepEqual(state.product2.colors, []);
+  assert.equal(second.data.product.stockStatus, 'on_order');
+  assert.equal(second.data.product.inStock, true);
   assert.equal((await uploadFiles()).length, 8);
 
-  // Stock toggle
+  // Stock updates: new stockStatus field and legacy boolean inStock input.
   const out = await adminReq('PATCH', `/api/admin/products/${p1.id}/stock`, { json: { inStock: false } });
   assert.equal(out.status, 200);
   assert.equal(out.data.product.inStock, false);
+  assert.equal(out.data.product.stockStatus, 'out_of_stock');
+
   const back = await adminReq('PATCH', `/api/admin/products/${p1.id}/stock`, { json: { inStock: true } });
   assert.equal(back.status, 200);
   assert.equal(back.data.product.inStock, true);
+  assert.equal(back.data.product.stockStatus, 'in_stock');
+
+  const onOrder = await adminReq('PATCH', `/api/admin/products/${p1.id}/stock`, {
+    json: { stockStatus: 'on_order' },
+  });
+  assert.equal(onOrder.status, 200);
+  assert.equal(onOrder.data.product.stockStatus, 'on_order');
+  assert.equal(onOrder.data.product.inStock, true);
+
+  // stockStatus takes precedence when both fields are sent.
+  const precedence = await adminReq('PATCH', `/api/admin/products/${p1.id}/stock`, {
+    json: { inStock: false, stockStatus: 'on_order' },
+  });
+  assert.equal(precedence.status, 200);
+  assert.equal(precedence.data.product.stockStatus, 'on_order');
+  assert.equal(precedence.data.product.inStock, true);
+
+  const backToStock = await adminReq('PATCH', `/api/admin/products/${p1.id}/stock`, {
+    json: { stockStatus: 'in_stock' },
+  });
+  assert.equal(backToStock.status, 200);
+  assert.equal(backToStock.data.product.stockStatus, 'in_stock');
+  assert.equal(backToStock.data.product.inStock, true);
 
   const badStock = await adminReq('PATCH', `/api/admin/products/${p1.id}/stock`, { json: { inStock: 'yes' } });
   assert.equal(badStock.status, 422);
-  const missingStock = await adminReq('PATCH', '/api/admin/products/99999/stock', { json: { inStock: true } });
+  const badStockStatus = await adminReq('PATCH', `/api/admin/products/${p1.id}/stock`, {
+    json: { stockStatus: 'preorder' },
+  });
+  assert.equal(badStockStatus.status, 422);
+  const missingStock = await adminReq('PATCH', '/api/admin/products/99999/stock', {
+    json: { stockStatus: 'on_order' },
+  });
   assert.equal(missingStock.status, 404);
 
   // Categories that still contain products cannot be deleted.
@@ -700,6 +791,7 @@ test('orders: server-side pricing, delivery rules and validation', async () => {
   };
 
   // Order A: 2×80 + 1×20 = 180 $ → free delivery. Client-sent prices are ignored.
+  // p2 is marked «Под заказ» and stays orderable.
   const orderA = await req('POST', '/api/orders', {
     json: {
       customer,
@@ -902,13 +994,15 @@ test('orders: server-side pricing, delivery rules and validation', async () => {
   assert.ok(badProductId.data.fields['items.0.productId']);
 
   // Out-of-stock products cannot be ordered.
-  await adminReq('PATCH', `/api/admin/products/${p1.id}/stock`, { json: { inStock: false } });
+  await adminReq('PATCH', `/api/admin/products/${p1.id}/stock`, {
+    json: { stockStatus: 'out_of_stock' },
+  });
   const outOfStock = await req('POST', '/api/orders', {
     json: { customer, items: [{ productId: p1.id, size: 'M', color: 'Белый', quantity: 1 }] },
   });
   assert.equal(outOfStock.status, 409);
   assert.match(outOfStock.data.error, /закончился/);
-  await adminReq('PATCH', `/api/admin/products/${p1.id}/stock`, { json: { inStock: true } });
+  await adminReq('PATCH', `/api/admin/products/${p1.id}/stock`, { json: { stockStatus: 'in_stock' } });
 
   // Malformed JSON body
   const malformed = await req('POST', '/api/orders', { rawBody: '{"customer": ' });

@@ -3,6 +3,8 @@ import { Link } from 'react-router-dom';
 import {
   Banknote,
   CheckCircle2,
+  ChevronDown,
+  Clock,
   Package,
   Pencil,
   Plus,
@@ -13,13 +15,22 @@ import {
   XCircle,
 } from 'lucide-react';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
-import { Toggle } from '../../components/Toggle';
 import { useStore } from '../../context/StoreContext';
 import { useToast } from '../../context/ToastContext';
 import { usePageTitle } from '../../hooks/usePageTitle';
 import { api, ApiError } from '../../lib/api';
 import { cx, formatPrice } from '../../lib/format';
-import type { Product } from '../../types';
+import {
+  productStockStatus,
+  STOCK_OPTIONS,
+} from '../../lib/stock';
+import type { Product, StockStatus } from '../../types';
+
+const STOCK_SAVED_MESSAGES: Record<StockStatus, string> = {
+  in_stock: 'Товар снова в наличии',
+  on_order: 'Товар отмечен как «Под заказ»',
+  out_of_stock: 'Товар отмечен как отсутствующий',
+};
 
 export default function AdminProducts() {
   usePageTitle('Товары · Админ-панель');
@@ -38,9 +49,17 @@ export default function AdminProducts() {
   }, [refreshStore]);
 
   const stats = useMemo(() => {
-    const inStock = products.filter((product) => product.inStock).length;
+    let inStock = 0;
+    let onOrder = 0;
+    let outOfStock = 0;
+    for (const product of products) {
+      const status = productStockStatus(product);
+      if (status === 'in_stock') inStock += 1;
+      else if (status === 'on_order') onOrder += 1;
+      else outOfStock += 1;
+    }
     const totalValue = products.reduce((sum, product) => sum + product.price, 0);
-    return { total: products.length, inStock, outOfStock: products.length - inStock, totalValue };
+    return { total: products.length, inStock, onOrder, outOfStock, totalValue };
   }, [products]);
 
   const filtered = useMemo(() => {
@@ -54,19 +73,16 @@ export default function AdminProducts() {
 
   const hasFilters = Boolean(query.trim()) || categoryFilter !== 'all';
 
-  const toggleStock = async (product: Product) => {
-    if (updatingId !== null) return;
+  const updateStock = async (product: Product, nextStatus: StockStatus) => {
+    if (updatingId !== null || nextStatus === productStockStatus(product)) return;
     setUpdatingId(product.id);
     try {
       await api(`/api/admin/products/${product.id}/stock`, {
         method: 'PATCH',
-        body: JSON.stringify({ inStock: !product.inStock }),
+        body: JSON.stringify({ stockStatus: nextStatus }),
       });
       await refreshStore({ silent: true });
-      showToast(
-        product.inStock ? 'Товар отмечен как отсутствующий' : 'Товар снова в наличии',
-        { variant: 'success' },
-      );
+      showToast(STOCK_SAVED_MESSAGES[nextStatus], { variant: 'success' });
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Не удалось изменить наличие.', {
         variant: 'error',
@@ -138,6 +154,14 @@ export default function AdminProducts() {
           </span>
           <span className="stat-card__label">В наличии</span>
           <b className="stat-card__value">{stats.inStock}</b>
+          <span className="stat-card__hint">доступны к заказу</span>
+        </div>
+        <div className="stat-card">
+          <span className="stat-card__icon stat-card__icon--orange">
+            <Clock size={20} aria-hidden="true" />
+          </span>
+          <span className="stat-card__label">Под заказ</span>
+          <b className="stat-card__value">{stats.onOrder}</b>
           <span className="stat-card__hint">доступны к заказу</span>
         </div>
         <div className="stat-card">
@@ -288,15 +312,28 @@ export default function AdminProducts() {
                 </div>
                 <div className="aproduct__price">{formatPrice(product.price)}</div>
                 <div className="aproduct__stock">
-                  <Toggle
-                    checked={product.inStock}
-                    onChange={() => void toggleStock(product)}
-                    label={`Наличие товара «${product.name}»`}
-                    disabled={updatingId === product.id}
-                  />
-                  <span className={cx('aproduct__stock-text', !product.inStock && 'is-out')}>
-                    {product.inStock ? 'В наличии' : 'Нет в наличии'}
-                  </span>
+                  {(() => {
+                    const status = productStockStatus(product);
+                    return (
+                      <span className={cx('stock-select', `stock-select--${status}`)}>
+                        <select
+                          value={status}
+                          onChange={(event) =>
+                            void updateStock(product, event.target.value as StockStatus)
+                          }
+                          aria-label={`Наличие товара «${product.name}»`}
+                          disabled={updatingId === product.id}
+                        >
+                          {STOCK_OPTIONS.map((option) => (
+                            <option key={option.value} value={option.value}>
+                              {option.label}
+                            </option>
+                          ))}
+                        </select>
+                        <ChevronDown size={14} aria-hidden="true" />
+                      </span>
+                    );
+                  })()}
                 </div>
                 <div className="aproduct__actions">
                   <Link

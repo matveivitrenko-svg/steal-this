@@ -1890,6 +1890,12 @@
   font-size: 13.5px;
 }
 
+.stock-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px;
+}
+
 .filter-pill {
   display: inline-flex;
   align-items: center;

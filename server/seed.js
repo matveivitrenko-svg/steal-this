@@ -1,6 +1,11 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { saveSeedImage, deleteImageFiles } from './images.js';
+import {
+  isOrderableStockStatus,
+  normalizeStockStatus,
+  stockStatusFromInput,
+} from './catalog.js';
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -217,8 +222,8 @@ export async function ensureSeeded(db, cfg, { force = false, logger = console } 
 
     const insertProduct = db.prepare(
       `INSERT INTO products
-        (slug, name, price, description, category_id, in_stock, is_popular, sizes, colors, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        (slug, name, price, description, category_id, in_stock, stock_status, is_popular, sizes, colors, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     );
     const insertImage = db.prepare(
       `INSERT INTO product_images
@@ -239,6 +244,8 @@ export async function ensureSeeded(db, cfg, { force = false, logger = console } 
       const timestamp = new Date(now - product.daysAgo * DAY).toISOString();
       const categoryId = categoryIds.get(product.category);
       if (!categoryId) throw new Error(`Не найдена категория для сида: ${product.category}`);
+      const stockStatus =
+        normalizeStockStatus(product.stockStatus) ?? (product.inStock ? 'in_stock' : 'out_of_stock');
 
       const result = insertProduct.run(
         product.slug,
@@ -246,7 +253,8 @@ export async function ensureSeeded(db, cfg, { force = false, logger = console } 
         product.price,
         product.description,
         categoryId,
-        product.inStock ? 1 : 0,
+        isOrderableStockStatus(stockStatus) ? 1 : 0,
+        stockStatus,
         product.isPopular ? 1 : 0,
         JSON.stringify(product.sizes),
         JSON.stringify(product.colors ?? []),
@@ -315,8 +323,8 @@ async function seedFromSnapshot(db, cfg, snapshot, logger) {
 
     const insertProduct = db.prepare(
       `INSERT INTO products
-        (slug, name, price, description, category_id, in_stock, is_popular, sizes, colors, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        (slug, name, price, description, category_id, in_stock, stock_status, is_popular, sizes, colors, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     );
     const insertImage = db.prepare(
       `INSERT INTO product_images
@@ -329,6 +337,7 @@ async function seedFromSnapshot(db, cfg, snapshot, logger) {
       if (!categoryId) throw new Error(`Не найдена категория в снимке: ${product.category}`);
       const createdAt = product.createdAt || nowIso;
       const updatedAt = product.updatedAt || createdAt;
+      const stockStatus = stockStatusFromInput(product);
 
       const result = insertProduct.run(
         product.slug,
@@ -336,7 +345,8 @@ async function seedFromSnapshot(db, cfg, snapshot, logger) {
         product.price,
         product.description ?? '',
         categoryId,
-        product.inStock ? 1 : 0,
+        isOrderableStockStatus(stockStatus) ? 1 : 0,
+        stockStatus,
         product.isPopular ? 1 : 0,
         JSON.stringify(Array.isArray(product.sizes) ? product.sizes : []),
         JSON.stringify(Array.isArray(product.colors) ? product.colors : []),

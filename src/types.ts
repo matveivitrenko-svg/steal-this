@@ -14,6 +14,8 @@ export interface ProductImage {
   isMain: boolean;
 }
 
+export type StockStatus = 'in_stock' | 'on_order' | 'out_of_stock';
+
 export interface Product {
   id: number;
   slug: string;
@@ -23,6 +25,7 @@ export interface Product {
   categoryId: number;
   categoryName: string;
   inStock: boolean;
+  stockStatus: StockStatus;
   isPopular: boolean;
   sizes: string[];
   colors: string[];

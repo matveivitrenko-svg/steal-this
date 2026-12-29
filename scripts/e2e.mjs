@@ -348,7 +348,8 @@ try {
   const af1 = initialStore.products.find((product) => product.slug === 'nike-air-force-1-07-white');
   if (!af1) throw new Error('В демо-данных не найден товар Nike Air Force 1 \'07 White');
   const totalSeedProducts = initialStore.products.length;
-  const inStockSeed = initialStore.products.filter((product) => product.inStock);
+  const inStockSeed = initialStore.products.filter((product) => product.stockStatus === 'in_stock');
+  const onOrderSeed = initialStore.products.filter((product) => product.stockStatus === 'on_order');
   const clothesCategory = initialStore.categories.find((category) => category.name === 'Одежда');
   const shoesCategory = initialStore.categories.find((category) => category.name === 'Кроссовки');
   const mainImages = new Set(initialStore.products.map((product) => product.mainImage));
@@ -408,9 +409,22 @@ try {
     await waitForCardCount(page, 4, '#new [data-testid="product-card"]');
     await waitForCardCount(page, 4, '#popular [data-testid="product-card"]');
     check(true, 'секции «Новинки» и «Популярное» показывают по 4 товара');
+    const onOrderHomeCount = Math.min(4, onOrderSeed.length);
+    if (onOrderHomeCount > 0) {
+      await waitForCardCount(page, onOrderHomeCount, '#on-order [data-testid="product-card"]');
+    } else {
+      await page.locator('#on-order .state-block').waitFor();
+      check(
+        normalize(await page.locator('#on-order').innerText()).includes('Сейчас всё в наличии'),
+        'раздел «Под заказ» на главной показывает пустое состояние с ссылкой на менеджера',
+      );
+    }
 
     const homeCards = await readCards(page);
-    check(homeCards.length === 8, 'на главной ровно 8 карточек (4 + 4)');
+    check(
+      homeCards.length === 8 + onOrderHomeCount,
+      `на главной ${8 + onOrderHomeCount} карточек (4 новинки + 4 популярных + раздел «Под заказ»)`,
+    );
     check(
       homeCards.every((card) => card.images.length === 1),
       'в каждой карточке на главной ровно одна фотография',
@@ -480,15 +494,30 @@ try {
     check(clothesCards.every((card) => card.category === 'Одежда'), 'все найденные карточки относятся к категории «Одежда»');
     check(await page.locator('.category-chip.is-active').innerText().then(normalize).then((t) => t.startsWith('Одежда')), 'активна кнопка категории «Одежда»');
 
-    // Сброс + наличие
+    // Сброс + наличие: «В наличии» и «Под заказ»
     await page.locator('.catalog-reset').click();
     await waitForCardCount(page, totalSeedProducts);
-    await page.locator('.filter-pill').click();
+
+    const onOrderPill = page.locator('.filter-pill[data-stock="on_order"]');
+    await onOrderPill.click();
+    await page.waitForFunction(() => new URLSearchParams(location.search).get('stock') === 'on_order');
+    await waitForCardCount(page, onOrderSeed.length);
+    if (onOrderSeed.length === 0) await page.locator('.state-block--search').waitFor();
+    check(
+      (await readCards(page)).length === onOrderSeed.length,
+      `фильтр «Под заказ» показывает товары со статусом «Под заказ» (${onOrderSeed.length})`,
+    );
+    check(await onOrderPill.getAttribute('aria-pressed') === 'true', 'кнопка «Под заказ» нажата');
+
+    await page.locator('.filter-pill[data-stock="in_stock"]').click();
     await page.waitForFunction(() => new URLSearchParams(location.search).get('stock') === '1');
     await waitForCardCount(page, inStockSeed.length);
     const stockCards = await readCards(page);
     check(stockCards.length === inStockSeed.length, `фильтр «В наличии» скрывает отсутствующие товары (${inStockSeed.length})`);
-    check(await page.locator('.filter-pill').getAttribute('aria-pressed') === 'true', 'кнопка «В наличии» нажата');
+    check(
+      await page.locator('.filter-pill[data-stock="in_stock"]').getAttribute('aria-pressed') === 'true',
+      'кнопка «В наличии» нажата',
+    );
 
     // Сортировка по цене (с активным фильтром наличия)
     await page.locator('.catalog-toolbar select').selectOption('price_asc');
@@ -511,7 +540,10 @@ try {
     await page.goto(`${base}/catalog?sort=price_desc&stock=1`, { waitUntil: 'domcontentloaded' });
     await waitForCardCount(page, inStockSeed.length);
     check(await page.locator('.catalog-toolbar select').inputValue() === 'price_desc', 'URL sort=price_desc применяется к селекту');
-    check(await page.locator('.filter-pill').getAttribute('aria-pressed') === 'true', 'URL stock=1 включает фильтр наличия');
+    check(
+      await page.locator('.filter-pill[data-stock="in_stock"]').getAttribute('aria-pressed') === 'true',
+      'URL stock=1 включает фильтр наличия',
+    );
     const descPrices = (await readCards(page)).map((card) => parsePrice(card.price));
     check(
       descPrices.every((price, index) => index === 0 || descPrices[index - 1] >= price),
@@ -860,6 +892,7 @@ try {
     await page.locator('#product-description').fill('Тестовое описание товара, созданного в E2E-проверке.');
     await page.locator('#product-colors').fill('Красный, Синий');
     await page.locator('#product-sizes').fill('S, M, L');
+    check(await page.locator('#product-stock').inputValue() === 'in_stock', 'новый товар по умолчанию отмечен «В наличии»');
     await page.getByRole('switch', { name: 'Популярный товар' }).click();
     check(await page.getByRole('switch', { name: 'Популярный товар' }).getAttribute('aria-checked') === 'true', 'переключатель «Популярное» включается');
 
@@ -896,7 +929,10 @@ try {
     const created = store.products.find((product) => product.name === 'E2E Кроссовок');
     check(Boolean(created), 'новый товар появился в публичном API витрины');
     check(created.price === 77 && created.categoryName === 'Одежда', 'цена и категория сохранены верно');
-    check(created.inStock === true && created.isPopular === true, 'наличие и популярность сохранены');
+    check(
+      created.inStock === true && created.stockStatus === 'in_stock' && created.isPopular === true,
+      'наличие и популярность сохранены',
+    );
     check(JSON.stringify(created.colors) === JSON.stringify(['Красный', 'Синий']), 'цвета сохранены без дублей и в нужном порядке');
     check(JSON.stringify(created.sizes) === JSON.stringify(['S', 'M', 'L']), 'размеры сохранены без дублей и в нужном порядке');
     check(created.images.length === 3, 'в карточке товара 3 фотографии');
@@ -1025,38 +1061,105 @@ try {
       check((await fetchStatus(image.url)) === 200 && (await fetchStatus(image.cardUrl)) === 200, `файлы актуального фото ${image.width}×${image.height} доступны`);
     }
 
-    // Переключатель наличия
-    const switchButton = adminProductRow(page, 'E2E Кроссовок Updated').getByRole('switch');
-    await switchButton.click();
+    // Статус наличия: «Под заказ» доступен для покупки, «Нет в наличии» — нет.
+    const stockSelect = () =>
+      adminProductRow(page, 'E2E Кроссовок Updated').locator('select[aria-label^="Наличие товара"]');
+    await stockSelect().selectOption('on_order');
     await page.waitForFunction(() => {
       const row = Array.from(document.querySelectorAll('[data-testid="admin-product-row"]')).find((el) =>
         el.textContent?.includes('E2E Кроссовок Updated'),
       );
-      return row?.querySelector('[role="switch"]')?.getAttribute('aria-checked') === 'false';
+      return row?.querySelector('select[aria-label^="Наличие товара"]')?.value === 'on_order';
     });
     let store = (await apiJson('/api/storefront')).data;
     let live = store.products.find((product) => product.id === created.id);
-    check(live.inStock === false, 'переключатель наличия снимает товар с продажи');
+    check(
+      live.stockStatus === 'on_order' && live.inStock === true,
+      'статус «Под заказ» сохраняется и товар остаётся доступным к заказу',
+    );
+
+    await page.goto(`${base}/catalog`, { waitUntil: 'domcontentloaded' });
+    await waitForCardCount(page, totalSeedProducts + 1);
+    const onOrderCard = page.locator(`[data-testid="product-card"][href="/product/${created.slug}"]`);
+    await onOrderCard.waitFor();
+    const onOrderText = normalize(await onOrderCard.innerText());
+    check(onOrderText.toLowerCase().includes('под заказ'), 'в каталоге товар помечен «Под заказ»');
+    check(
+      !(await onOrderCard.evaluate((el) => el.classList.contains('is-out'))),
+      'карточка «Под заказ» не затемняется как отсутствующая',
+    );
+    await page.locator('.filter-pill[data-stock="on_order"]').click();
+    await page.waitForFunction(() => new URLSearchParams(location.search).get('stock') === 'on_order');
+    await waitForCardCount(page, onOrderSeed.length + 1);
+    check(
+      (await page.locator(`[data-testid="product-card"][href="/product/${created.slug}"]`).count()) === 1,
+      'фильтр «Под заказ» показывает товар со статусом «Под заказ»',
+    );
+
+    await page.goto(`${base}/`, { waitUntil: 'domcontentloaded' });
+    const onOrderHomeCard = page.locator(
+      `#on-order [data-testid="product-card"][href="/product/${created.slug}"]`,
+    );
+    await onOrderHomeCard.waitFor();
+    check(true, 'товар «Под заказ» появляется в одноимённом разделе на главной');
+    await onOrderHomeCard.click();
+    await page.locator('.pdp').waitFor();
+    check(
+      normalize(await page.locator('.pdp .stock-note').innerText()).toLowerCase().includes('под заказ'),
+      'в карточке товара указан статус «Под заказ»',
+    );
+    check(await page.locator('.pdp-add').isEnabled(), 'товар «Под заказ» можно добавить в корзину');
+    check(
+      normalize(await page.locator('.pdp-order-note').innerText()).includes('1–14 дней'),
+      'под кнопкой покупки показано пояснение о доставке под заказ',
+    );
+    await page.locator('.pdp-close').click();
+    await page.locator('.pdp-overlay').waitFor({ state: 'detached' });
+
+    await page.goto(`${base}/admin`, { waitUntil: 'domcontentloaded' });
+    const rowForOut = adminProductRow(page, 'E2E Кроссовок Updated');
+    await rowForOut.waitFor();
+    await rowForOut.locator('select[aria-label^="Наличие товара"]').selectOption('out_of_stock');
+    await page.waitForFunction(() => {
+      const row = Array.from(document.querySelectorAll('[data-testid="admin-product-row"]')).find((el) =>
+        el.textContent?.includes('E2E Кроссовок Updated'),
+      );
+      return row?.querySelector('select[aria-label^="Наличие товара"]')?.value === 'out_of_stock';
+    });
+    store = (await apiJson('/api/storefront')).data;
+    live = store.products.find((product) => product.id === created.id);
+    check(
+      live.stockStatus === 'out_of_stock' && live.inStock === false,
+      'статус «Нет в наличии» снимает товар с продажи',
+    );
     await page.goto(`${base}/catalog`, { waitUntil: 'domcontentloaded' });
     await waitForCardCount(page, totalSeedProducts + 1);
     await page.locator(`[data-testid="product-card"][href="/product/${created.slug}"]`).waitFor();
     const outText = normalize(await page.locator(`[data-testid="product-card"][href="/product/${created.slug}"]`).innerText());
     // CSS делает подписи заглавными, поэтому innerText приходит в верхнем регистре.
     check(outText.toLowerCase().includes('нет в наличии'), 'в каталоге товар помечен как отсутствующий');
+    await page.locator(`[data-testid="product-card"][href="/product/${created.slug}"]`).click();
+    await page.locator('.pdp').waitFor();
+    check(await page.locator('.pdp-add').isDisabled(), 'товар «Нет в наличии» нельзя добавить в корзину');
+    await page.locator('.pdp-close').click();
+    await page.locator('.pdp-overlay').waitFor({ state: 'detached' });
 
     await page.goto(`${base}/admin`, { waitUntil: 'domcontentloaded' });
     const rowAgain = adminProductRow(page, 'E2E Кроссовок Updated');
     await rowAgain.waitFor();
-    await rowAgain.getByRole('switch').click();
+    await rowAgain.locator('select[aria-label^="Наличие товара"]').selectOption('in_stock');
     await page.waitForFunction(() => {
       const row = Array.from(document.querySelectorAll('[data-testid="admin-product-row"]')).find((el) =>
         el.textContent?.includes('E2E Кроссовок Updated'),
       );
-      return row?.querySelector('[role="switch"]')?.getAttribute('aria-checked') === 'true';
+      return row?.querySelector('select[aria-label^="Наличие товара"]')?.value === 'in_stock';
     });
     store = (await apiJson('/api/storefront')).data;
     live = store.products.find((product) => product.id === created.id);
-    check(live.inStock === true, 'повторный переключатель возвращает товар в наличие');
+    check(
+      live.stockStatus === 'in_stock' && live.inStock === true,
+      'возврат статуса «В наличии» снова открывает покупку',
+    );
   });
 
   // =====================================================================
