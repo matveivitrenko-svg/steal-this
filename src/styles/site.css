@@ -206,6 +206,65 @@
   flex-shrink: 0;
 }
 
+.currency-switcher {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+  min-width: 0;
+  color: var(--ink);
+  font-size: 12px;
+}
+
+.currency-switcher__label {
+  color: var(--ink-soft, #77736c);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.currency-switcher select {
+  width: min(100%, 290px);
+  min-height: 42px;
+  padding: 0 34px 0 12px;
+  border: 1px solid rgba(17, 17, 16, 0.2);
+  border-radius: 999px;
+  background: var(--bone);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 700;
+}
+
+.currency-switcher__notice {
+  max-width: 290px;
+  color: #885322;
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.currency-switcher--compact {
+  display: block;
+}
+
+.currency-switcher--compact .currency-switcher__label,
+.currency-switcher--compact .currency-switcher__notice {
+  display: none;
+}
+
+.currency-switcher--compact select {
+  width: 124px;
+  min-height: 36px;
+  padding: 0 24px 0 9px;
+  border-color: transparent;
+  background: transparent;
+  font-size: 11px;
+}
+
+.currency-switcher select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
 .header__menu-btn {
   display: none;
 }
@@ -645,6 +704,21 @@
 
 .mobile-menu__contacts svg {
   color: var(--accent);
+}
+
+.mobile-menu__contacts .currency-switcher {
+  margin-bottom: 8px;
+}
+
+.mobile-menu__contacts .currency-switcher__label,
+.mobile-menu__contacts .currency-switcher__notice {
+  display: block;
+}
+
+.mobile-menu__contacts .currency-switcher select {
+  width: min(100%, 290px);
+  background-color: var(--bone);
+  font-size: 13px;
 }
 
 /* --------------------------------------------------------------------------
@@ -2311,6 +2385,10 @@
 
   .header__menu-btn {
     display: inline-flex;
+  }
+
+  .currency-switcher--compact {
+    display: none;
   }
 
   .header__inner {

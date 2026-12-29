@@ -3,8 +3,8 @@ import { createPortal } from 'react-dom';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { ArrowUpRight, Search, X } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
+import { useCurrency } from '../context/CurrencyContext';
 import { useDialog } from '../hooks/useDialog';
-import { formatPrice } from '../lib/format';
 
 interface SearchOverlayProps {
   open: boolean;
@@ -18,6 +18,7 @@ export function SearchOverlay({ open, onClose }: SearchOverlayProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState('');
   const { products, categories } = useStore();
+  const { formatPrice } = useCurrency();
   const navigate = useNavigate();
   const location = useLocation();
 

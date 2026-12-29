@@ -10,6 +10,7 @@ import {
   TELEGRAM_CHANNEL_URL,
 } from '../lib/contacts';
 import { cx } from '../lib/format';
+import { CurrencySwitcher } from './CurrencySwitcher';
 import { Logo } from './Logo';
 
 interface MobileMenuProps {
@@ -90,6 +91,7 @@ export function MobileMenu({ open, onClose }: MobileMenuProps) {
           </div>
         </div>
         <div className="mobile-menu__contacts">
+          <CurrencySwitcher />
           <a href={`mailto:${SUPPORT_EMAIL}`}>
             <Mail size={17} aria-hidden="true" />
             {SUPPORT_EMAIL}

@@ -2,8 +2,9 @@ import type { CSSProperties } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { ArrowUpRight } from 'lucide-react';
 import type { Product } from '../types';
+import { useCurrency } from '../context/CurrencyContext';
 import { colorSwatch } from '../lib/colors';
-import { cx, formatPrice } from '../lib/format';
+import { cx } from '../lib/format';
 import {
   isOrderableStockStatus,
   productStockStatus,
@@ -18,6 +19,7 @@ interface ProductCardProps {
 
 export function ProductCard({ product, isNew = false, index = 0 }: ProductCardProps) {
   const location = useLocation();
+  const { formatPrice } = useCurrency();
   const stockStatus = productStockStatus(product);
   const orderable = isOrderableStockStatus(stockStatus);
 

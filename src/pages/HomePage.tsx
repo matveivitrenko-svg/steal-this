@@ -10,10 +10,11 @@ import {
 import { Header } from '../components/Header';
 import { Footer, ServiceStrip } from '../components/Footer';
 import { ProductCard } from '../components/ProductCard';
+import { useCurrency } from '../context/CurrencyContext';
 import { useStore } from '../context/StoreContext';
 import { usePageTitle } from '../hooks/usePageTitle';
 import { TELEGRAM_MANAGER_URL } from '../lib/contacts';
-import { formatPrice, plural } from '../lib/format';
+import { plural } from '../lib/format';
 import { productStockStatus } from '../lib/stock';
 
 const MARQUEE_ITEMS = [
@@ -21,7 +22,7 @@ const MARQUEE_ITEMS = [
   'ОРИГИНАЛ И РЕПЛИКИ',
   'ДОСТАВКА ПО СНГ — 1–14 ДНЕЙ',
   'STEAL THIS',
-  'БЕСПЛАТНО ОТ 100 $',
+  'БЕСПЛАТНО ОТ ',
   'ВОЗВРАТ И ОБМЕН — 1 МЕСЯЦ',
 ];
 
@@ -98,6 +99,7 @@ function SectionHead({
 
 export default function HomePage() {
   usePageTitle(null);
+  const { formatPrice } = useCurrency();
   const {
     products,
     loading,
@@ -255,7 +257,7 @@ export default function HomePage() {
               <div className="marquee__group" key={group}>
                 {MARQUEE_ITEMS.map((item) => (
                   <span className="marquee__item" key={`${group}-${item}`}>
-                    {item}
+                    {item === 'БЕСПЛАТНО ОТ ' ? `${item}${formatPrice(100)}` : item}
                     <Asterisk size={22} strokeWidth={2.4} className="marquee__star" />
                   </span>
                 ))}

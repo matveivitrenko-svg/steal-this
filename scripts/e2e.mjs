@@ -359,9 +359,80 @@ try {
 
   browser = await chromium.launch({ executablePath: findChrome(), headless: true });
 
+  const createUsdContext = async (options) => {
+    const context = await browser.newContext(options);
+    await context.addInitScript(() => {
+      localStorage.setItem(
+        'steal_this_currency_v1',
+        JSON.stringify({ currency: 'USD', source: 'manual' }),
+      );
+    });
+    return context;
+  };
+
+  await step('Автовыбор страны, ручная валюта и сохранение выбора', async () => {
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 1000 }, locale: 'ru-RU' });
+    const page = await ctx.newPage();
+    let visitorCountry = 'DE';
+    await page.route('**/api/visitor-location', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          countryCode: visitorCountry,
+          currencyCode: visitorCountry === 'DE' ? 'EUR' : 'USD',
+        }),
+      }),
+    );
+    await page.route('**/api/exchange-rates', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          base: 'USD',
+          rates: { USD: 1, EUR: 0.9, PLN: 4 },
+          updatedAt: 'test',
+          stale: false,
+        }),
+      }),
+    );
+
+    await page.goto(`${base}/catalog`, { waitUntil: 'domcontentloaded' });
+    await waitForCardCount(page, totalSeedProducts);
+    await page.waitForFunction(
+      () => JSON.parse(localStorage.getItem('steal_this_currency_v1') ?? '{}').currency === 'EUR',
+    );
+    check(
+      (await page.locator('[data-testid="currency-select"]').inputValue()) === 'EUR',
+      'посетитель из Германии автоматически получает EUR',
+    );
+    check(
+      (await page.locator('.product-card__price').first().textContent())?.includes('€'),
+      'цены каталога конвертируются в евро',
+    );
+
+    await page.locator('[data-testid="currency-select"]').selectOption('PLN');
+    await page.waitForFunction(
+      () => JSON.parse(localStorage.getItem('steal_this_currency_v1') ?? '{}').source === 'manual',
+    );
+    check(
+      (await page.locator('.product-card__price').first().textContent())?.includes('zł'),
+      'ручной выбор PLN меняет отображение цен',
+    );
+
+    visitorCountry = 'US';
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await waitForCardCount(page, totalSeedProducts);
+    check(
+      (await page.locator('[data-testid="currency-select"]').inputValue()) === 'PLN',
+      'ручной выбор сохраняется при повторном посещении и не заменяется GeoIP',
+    );
+    await ctx.close();
+  });
+
   // =====================================================================
   await step('Главная страница (desktop 1440px)', async () => {
-    const ctx = await browser.newContext({ viewport: { width: 1440, height: 1000 }, locale: 'ru-RU' });
+    const ctx = await createUsdContext({ viewport: { width: 1440, height: 1000 }, locale: 'ru-RU' });
     const page = await ctx.newPage();
     page.setDefaultTimeout(15000);
     instrument(page, 'home-desktop');
@@ -445,7 +516,7 @@ try {
 
   // =====================================================================
   await step('Каталог: поиск, категории, наличие, сортировка и URL-параметры', async () => {
-    const ctx = await browser.newContext({ viewport: { width: 1440, height: 1000 }, locale: 'ru-RU' });
+    const ctx = await createUsdContext({ viewport: { width: 1440, height: 1000 }, locale: 'ru-RU' });
     const page = await ctx.newPage();
     page.setDefaultTimeout(15000);
     instrument(page, 'catalog-desktop');
@@ -554,7 +625,7 @@ try {
 
   // =====================================================================
   await step('Карточка товара (desktop): 9 фото, стрелки, миниатюры, клавиатура', async () => {
-    const ctx = await browser.newContext({ viewport: { width: 1440, height: 1000 }, locale: 'ru-RU' });
+    const ctx = await createUsdContext({ viewport: { width: 1440, height: 1000 }, locale: 'ru-RU' });
     const page = await ctx.newPage();
     page.setDefaultTimeout(15000);
     instrument(page, 'modal-desktop');
@@ -602,7 +673,7 @@ try {
   // =====================================================================
   let orderNumber = '';
   await step('Корзина и оформление заказа (desktop)', async () => {
-    const ctx = await browser.newContext({ viewport: { width: 1440, height: 1000 }, locale: 'ru-RU' });
+    const ctx = await createUsdContext({ viewport: { width: 1440, height: 1000 }, locale: 'ru-RU' });
     const page = await ctx.newPage();
     page.setDefaultTimeout(15000);
     instrument(page, 'cart-desktop');
@@ -777,7 +848,7 @@ try {
   // =====================================================================
   const adminState = { productId: null, productSlug: '', created: null, updated: null };
   await step('Админ-панель: защита, вход и список товаров', async () => {
-    const ctx = await browser.newContext({ viewport: { width: 1440, height: 1000 }, locale: 'ru-RU' });
+    const ctx = await createUsdContext({ viewport: { width: 1440, height: 1000 }, locale: 'ru-RU' });
     const page = await ctx.newPage();
     page.setDefaultTimeout(15000);
     instrument(page, 'admin-desktop');
@@ -1280,7 +1351,7 @@ try {
 
   // =====================================================================
   await step('Мобильная витрина 390×844: меню, карточка товара, свайп, корзина', async () => {
-    const ctx = await browser.newContext({
+    const ctx = await createUsdContext({
       viewport: { width: 390, height: 844 },
       isMobile: true,
       hasTouch: true,
@@ -1374,7 +1445,7 @@ try {
 
   // =====================================================================
   await step('Мобильная админ-панель 390×844: вход, товары, форма редактирования, заказы', async () => {
-    const ctx = await browser.newContext({
+    const ctx = await createUsdContext({
       viewport: { width: 390, height: 844 },
       isMobile: true,
       hasTouch: true,

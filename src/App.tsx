@@ -6,6 +6,7 @@ import { ProtectedRoute } from './components/ProtectedRoute';
 import { ScrollToTop } from './components/ScrollToTop';
 import { AuthProvider } from './context/AuthContext';
 import { CartProvider } from './context/CartContext';
+import { CurrencyProvider } from './context/CurrencyContext';
 import { StoreProvider } from './context/StoreContext';
 import { ToastProvider } from './context/ToastContext';
 import CatalogPage from './pages/CatalogPage';
@@ -80,13 +81,15 @@ export default function App() {
   return (
     <BrowserRouter>
       <ToastProvider>
-        <AuthProvider>
-          <StoreProvider>
-            <CartProvider>
-              <AppRoutes />
-            </CartProvider>
-          </StoreProvider>
-        </AuthProvider>
+        <CurrencyProvider>
+          <AuthProvider>
+            <StoreProvider>
+              <CartProvider>
+                <AppRoutes />
+              </CartProvider>
+            </StoreProvider>
+          </AuthProvider>
+        </CurrencyProvider>
       </ToastProvider>
     </BrowserRouter>
   );

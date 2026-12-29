@@ -20,11 +20,12 @@ import {
   X,
 } from 'lucide-react';
 import { useCart } from '../context/CartContext';
+import { useCurrency } from '../context/CurrencyContext';
 import { useStore } from '../context/StoreContext';
 import { useToast } from '../context/ToastContext';
 import { useDialog } from '../hooks/useDialog';
 import { colorSwatch } from '../lib/colors';
-import { cx, formatPrice } from '../lib/format';
+import { cx } from '../lib/format';
 import {
   isOrderableStockStatus,
   productStockStatus,
@@ -44,6 +45,7 @@ export function ProductModal() {
   const navigate = useNavigate();
   const { products, shipping, loading, newestIds } = useStore();
   const { addItem, openCart } = useCart();
+  const { formatPrice } = useCurrency();
   const { showToast } = useToast();
 
   const product = products.find((item) => item.slug === slug);

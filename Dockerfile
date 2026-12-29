@@ -27,6 +27,7 @@ COPY package.json package-lock.json ./
 RUN npm ci --omit=dev && npm cache clean --force
 
 COPY server ./server
+COPY shared ./shared
 COPY seed-src ./seed-src
 COPY seed-snapshot ./seed-snapshot
 COPY scripts/set-admin-password.js ./scripts/set-admin-password.js

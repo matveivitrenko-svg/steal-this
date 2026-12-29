@@ -146,7 +146,7 @@ async function withRetries(label, attempts, logger, fn) {
       return await fn();
     } catch (error) {
       lastError = error;
-      if (error?.nonRetryable || attempt === attempts) break;
+      if (error?.nonRetryable || error?.retryable === false || attempt === attempts) break;
       const delay = Math.min(1000 * 2 ** (attempt - 1), 8000);
       logger.warn?.(
         `[STEAL this.] ${label}: попытка ${attempt}/${attempts} не удалась (${error.message}). Повтор через ${Math.round(delay / 1000)} с…`,

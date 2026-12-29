@@ -19,6 +19,7 @@ let server;
 let base;
 let uploadDir;
 let adminCookie = '';
+let lastGeoIp = null;
 
 const state = {
   shoes: null,
@@ -118,7 +119,24 @@ before(async () => {
   });
   db = openDatabase(config.dbPath);
   await ensureAdmin(db, config);
-  const app = createApp({ db, config });
+  const app = createApp({
+    db,
+    config,
+    resolveCountry: async (ip) => {
+      lastGeoIp = ip;
+      throw new Error('test GeoIP outage');
+    },
+    exchangeRateService: {
+      async getRates() {
+        return {
+          base: 'USD',
+          rates: { USD: 1, EUR: 0.9 },
+          updatedAt: 'test-rate-cache',
+          stale: true,
+        };
+      },
+    },
+  });
   server = await new Promise((resolve, reject) => {
     const instance = app.listen(0, '127.0.0.1', () => resolve(instance));
     instance.on('error', reject);
@@ -211,6 +229,24 @@ test('health, storefront and security headers', async () => {
   const missing = await req('GET', '/api/does-not-exist');
   assert.equal(missing.status, 404);
   assert.ok(missing.data.error);
+});
+
+test('GeoIP outage falls back safely without blocking storefront; forwarded IP is not trusted', async () => {
+  const location = await req('GET', '/api/visitor-location', {
+    headers: { 'X-Forwarded-For': '8.8.8.8', 'CF-IPCountry': 'US' },
+  });
+  assert.equal(location.status, 200);
+  assert.deepEqual(location.data, { countryCode: null, currencyCode: 'EUR' });
+  assert.notEqual(lastGeoIp, '8.8.8.8', 'client-provided forwarding headers do not override the socket IP');
+
+  const rates = await req('GET', '/api/exchange-rates');
+  assert.equal(rates.status, 200);
+  assert.equal(rates.data.rates.EUR, 0.9);
+  assert.equal(rates.data.stale, true);
+
+  const store = await req('GET', '/api/storefront');
+  assert.equal(store.status, 200);
+  assert.equal(Array.isArray(store.data.products), true);
 });
 
 test('admin API is protected: auth, session hashing and CSRF header', async () => {

@@ -25,6 +25,7 @@ import {
   X,
 } from 'lucide-react';
 import { MAX_ITEM_QUANTITY, useCart } from '../context/CartContext';
+import { useCurrency } from '../context/CurrencyContext';
 import { useStore } from '../context/StoreContext';
 import { useDialog } from '../hooks/useDialog';
 import { api, ApiError } from '../lib/api';
@@ -32,7 +33,7 @@ import {
   TELEGRAM_MANAGER_LABEL,
   TELEGRAM_MANAGER_URL,
 } from '../lib/contacts';
-import { cx, formatPrice, formatCount } from '../lib/format';
+import { cx, formatCount } from '../lib/format';
 import type { DeliveryMethod, OrderReceipt, PaymentMethod } from '../types';
 
 type Step = 'cart' | 'checkout' | 'success';
@@ -91,6 +92,7 @@ export function CartDrawer() {
     clearCart,
   } = useCart();
   const { shipping, refreshStore } = useStore();
+  const { formatPrice, formatUsdPrice } = useCurrency();
   const navigate = useNavigate();
 
   const drawerRef = useRef<HTMLElement>(null);
@@ -136,6 +138,7 @@ export function CartDrawer() {
   const progress = Math.min(100, Math.round((subtotal / freeFrom) * 100));
   const shippingCost = subtotal >= freeFrom ? 0 : shipping.cost;
   const total = subtotal + shippingCost;
+  const cryptoTotal = receipt?.total ?? total;
 
   const updateField = <K extends keyof CheckoutForm>(key: K, value: CheckoutForm[K]) => {
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -220,7 +223,8 @@ export function CartDrawer() {
         </div>
       ))}
       <p className="crypto-wallets__note">
-        Переведите точную сумму заказа в USDT в выбранной сети. После оплаты пришлите чек менеджеру
+        Переведите точную сумму заказа {formatUsdPrice(cryptoTotal)} в USDT в выбранной сети.
+        Отображаемые цены могут быть показаны в другой валюте. После оплаты пришлите чек менеджеру
         в Telegram{' '}
         <a href={TELEGRAM_MANAGER_URL} target="_blank" rel="noopener noreferrer">
           {TELEGRAM_MANAGER_LABEL}

@@ -7,6 +7,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { HttpError } from './errors.js';
+import { createExchangeRateService } from './currency.js';
+import { createCountryResolver } from './geo.js';
+import { currencyForCountry } from '../shared/currency.js';
 import { saveUploadedImages, deleteImageFiles } from './images.js';
 import {
   listProducts,
@@ -127,7 +130,14 @@ function validateOrderRequest(raw, cfg) {
   return { name, phone, email, deliveryMethod, paymentMethod, city, address, comment };
 }
 
-export function createApp({ db, config: cfg, onDataChanged, getPersistenceStatus }) {
+export function createApp({
+  db,
+  config: cfg,
+  onDataChanged,
+  getPersistenceStatus,
+  resolveCountry = createCountryResolver(),
+  exchangeRateService = createExchangeRateService(),
+}) {
   const app = express();
   if (cfg.trustProxy) app.set('trust proxy', 1);
   app.disable('x-powered-by');
@@ -219,6 +229,26 @@ export function createApp({ db, config: cfg, onDataChanged, getPersistenceStatus
   const adminOnly = requireAdmin(db, cfg);
 
   // ---------- Public API ----------
+
+  app.get('/api/visitor-location', async (req, res) => {
+    let countryCode = null;
+    try {
+      countryCode = await resolveCountry(req.ip);
+    } catch {
+      // GeoIP is best-effort and must not affect storefront availability.
+    }
+    res.set('Cache-Control', 'private, max-age=900');
+    res.json({
+      countryCode: typeof countryCode === 'string' ? countryCode : null,
+      currencyCode: currencyForCountry(countryCode),
+    });
+  });
+
+  app.get('/api/exchange-rates', async (_req, res) => {
+    const rates = await exchangeRateService.getRates();
+    res.set('Cache-Control', 'private, max-age=900');
+    res.json(rates);
+  });
 
   app.get('/api/health', (req, res) => {
     const payload = { ok: true, time: new Date().toISOString() };

@@ -5,6 +5,7 @@ import {
   TELEGRAM_CHANNEL_LABEL,
   TELEGRAM_CHANNEL_URL,
 } from '../lib/contacts';
+import { useCurrency } from '../context/CurrencyContext';
 import { Logo } from './Logo';
 
 const SERVICES = [
@@ -16,7 +17,7 @@ const SERVICES = [
   {
     n: '02',
     title: 'Доставка по СНГ — 1–14 дней',
-    text: 'Отправляем заказы во все страны СНГ. Доставка занимает от 1 до 14 дней. Стоимость — 10 $, бесплатно при заказе от 100 $.',
+    text: 'Отправляем заказы во все страны СНГ. Доставка занимает от 1 до 14 дней.',
   },
   {
     n: '03',
@@ -26,6 +27,7 @@ const SERVICES = [
 ];
 
 export function ServiceStrip() {
+  const { formatPrice } = useCurrency();
   return (
     <section className="services" aria-label="Почему STEAL this.">
       <div className="container services__grid">
@@ -33,7 +35,11 @@ export function ServiceStrip() {
           <div key={item.n} className="service">
             <span className="service__num">{item.n}</span>
             <h3 className="service__title">{item.title}</h3>
-            <p className="service__text">{item.text}</p>
+            <p className="service__text">
+              {item.n === '02'
+                ? `${item.text} Стоимость — ${formatPrice(10)}, бесплатно при заказе от ${formatPrice(100)}.`
+                : item.text}
+            </p>
           </div>
         ))}
       </div>
@@ -42,6 +48,7 @@ export function ServiceStrip() {
 }
 
 export function Footer() {
+  const { formatPrice } = useCurrency();
   return (
     <footer className="footer">
       <div className="container footer__top">
@@ -79,7 +86,7 @@ export function Footer() {
           <h4>Покупателям</h4>
           <Link to="/privacy">Политика конфиденциальности</Link>
           <span>Доставка по СНГ — 1–14 дней</span>
-          <span>Доставка 10 $ · бесплатно от 100 $</span>
+          <span>Доставка {formatPrice(10)} · бесплатно от {formatPrice(100)}</span>
           <span>Возврат и обмен — 1 месяц</span>
         </div>
 

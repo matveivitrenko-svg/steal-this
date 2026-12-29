@@ -1,13 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
+import { createServer } from 'node:http';
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { openDatabase } from '../server/db.js';
-import { createDurableSync } from '../server/durable.js';
+import { createDurableSync, restoreDurableData } from '../server/durable.js';
 
 const silentLogger = { log() {}, warn() {}, error() {} };
 
@@ -116,4 +117,30 @@ test('durable sync is disabled when GitHub data storage is not configured', () =
   assert.deepEqual(sync.status(), { enabled: false });
   assert.doesNotThrow(() => sync.notify());
   sync.stop();
+});
+
+test('GitHub 401 stops startup restoration without retrying bad credentials', async () => {
+  let requests = 0;
+  const server = createServer((_req, res) => {
+    requests += 1;
+    res.writeHead(401, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({ message: 'Bad credentials' }));
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+
+  try {
+    const address = server.address();
+    await assert.rejects(
+      restoreDurableData({
+        githubDataToken: 'invalid-test-token',
+        githubDataRepo: 'owner/private-data',
+        githubDataBranch: 'main',
+        githubApiUrl: `http://127.0.0.1:${address.port}`,
+      }, { logger: silentLogger }),
+      /HTTP 401/,
+    );
+    assert.equal(requests, 1, 'non-retryable authorization errors are surfaced immediately');
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
 });
