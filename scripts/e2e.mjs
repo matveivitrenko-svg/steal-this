@@ -663,6 +663,17 @@ try {
     await waitForSlide(page, af1.images[3].url);
     check(true, 'клавиша ← переключает на предыдущее фото');
 
+    const cardImageBox = await page.locator('.pdp-slide__img').boundingBox();
+    if (!cardImageBox) throw new Error('Не удалось получить геометрию фото карточки товара.');
+    await page.mouse.move(cardImageBox.x + cardImageBox.width / 2, cardImageBox.y + cardImageBox.height / 2);
+    await page.mouse.wheel(0, -150);
+    await page.waitForFunction(
+      () => Number(document.querySelector('.pdp-zoom-viewport')?.getAttribute('data-zoom')) > 1.2,
+    );
+    check(true, 'колёсико зумит изображение прямо в карточке товара');
+    await page.mouse.wheel(0, 250);
+    await page.waitForFunction(() => document.querySelector('.pdp-zoom-viewport')?.getAttribute('data-zoom') === '1');
+
     await page.locator('.pdp-slide__img').click();
     const lightbox = page.locator('.product-lightbox');
     await lightbox.waitFor();
@@ -670,16 +681,110 @@ try {
       await lightbox.locator('.product-lightbox__thumbs [role="tab"]').count() === 9,
       'лайтбокс содержит все 9 фото товара',
     );
-    await lightbox.getByRole('button', { name: 'Увеличить фото' }).click();
+    const zoomImage = lightbox.locator('.product-lightbox__image');
+    const anchorBefore = await zoomImage.evaluate((image) => {
+      const rect = image.getBoundingClientRect();
+      return { x: rect.left + rect.width * 0.6, y: rect.top + rect.height * 0.4 };
+    });
+    await page.mouse.move(anchorBefore.x, anchorBefore.y);
+    await page.mouse.wheel(0, -150);
+    await page.waitForFunction(() => {
+      const scale = Number(document.querySelector('.product-lightbox__viewport')?.getAttribute('data-zoom'));
+      return scale > 1.25 && scale <= 1.36;
+    });
+    const focalResult = await zoomImage.evaluate((image, anchor) => {
+      const rect = image.getBoundingClientRect();
+      const viewportElement = image.parentElement;
+      if (!viewportElement) return { xError: Infinity, yError: Infinity, xCanOverflow: true, yCanOverflow: true };
+      const viewport = viewportElement.getBoundingClientRect();
+      const bounds = {
+        left: Number.parseFloat(image.style.left),
+        top: Number.parseFloat(image.style.top),
+        width: Number.parseFloat(image.style.width),
+        height: Number.parseFloat(image.style.height),
+      };
+      const scale = Number(viewportElement.getAttribute('data-zoom'));
+      return {
+        xError: Math.abs(rect.left + rect.width * 0.6 - anchor.x),
+        yError: Math.abs(rect.top + rect.height * 0.4 - anchor.y),
+        xCanOverflow: bounds.width * scale > viewport.width,
+        yCanOverflow: bounds.height * scale > viewport.height,
+      };
+    }, anchorBefore);
     check(
-      (await lightbox.locator('.product-lightbox__viewport').getAttribute('data-zoom')) === '1.5',
-      'кнопка + приближает фото',
+      (!focalResult.xCanOverflow || focalResult.xError < 3) &&
+        (!focalResult.yCanOverflow || focalResult.yError < 3),
+      'колёсико приближает фото к курсору, сохраняя точку фокуса',
+    );
+    await page.waitForFunction(
+      () => document.querySelector('.product-lightbox__viewport')?.getAttribute('data-zoom') === '1.35',
+    );
+    const panPlan = await zoomImage.evaluate((image) => {
+      const viewport = image.parentElement;
+      if (!viewport) return null;
+      const viewportRect = viewport.getBoundingClientRect();
+      const transform = new DOMMatrixReadOnly(getComputedStyle(image).transform);
+      const left = Number.parseFloat(image.style.left);
+      const top = Number.parseFloat(image.style.top);
+      const width = Number.parseFloat(image.style.width);
+      const height = Number.parseFloat(image.style.height);
+      const scale = Number(viewport.getAttribute('data-zoom'));
+      const minX = Math.min(0, viewport.clientWidth - left - width * scale);
+      const maxX = Math.max(0, -left);
+      const minY = Math.min(0, viewport.clientHeight - top - height * scale);
+      const maxY = Math.max(0, -top);
+      const dx = maxX - transform.e > 15 ? 24 : transform.e - minX > 15 ? -24 : 0;
+      const dy = maxY - transform.f > 15 ? 24 : transform.f - minY > 15 ? -24 : 0;
+      const rect = image.getBoundingClientRect();
+      return {
+        x: rect.left + rect.width / 2,
+        y: rect.top + rect.height / 2,
+        dx,
+        dy,
+        translateX: transform.e,
+        translateY: transform.f,
+        viewportX: viewportRect.left,
+        viewportY: viewportRect.top,
+        viewportWidth: viewportRect.width,
+        viewportHeight: viewportRect.height,
+      };
+    });
+    if (!panPlan || (!panPlan.dx && !panPlan.dy)) {
+      throw new Error('Не удалось подобрать направление для панорамирования фото.');
+    }
+    await page.mouse.move(panPlan.x, panPlan.y);
+    await page.mouse.down();
+    await page.mouse.move(panPlan.x + panPlan.dx, panPlan.y + panPlan.dy, { steps: 3 });
+    await page.mouse.up();
+    await page.waitForFunction(
+      (before) => {
+        const image = document.querySelector('.product-lightbox__image');
+        if (!image) return false;
+        const transform = new DOMMatrixReadOnly(getComputedStyle(image).transform);
+        return Math.abs(transform.e - before.translateX) > 4 || Math.abs(transform.f - before.translateY) > 4;
+      },
+      panPlan,
+    );
+    const panBounds = await zoomImage.evaluate((image) => {
+      const viewportElement = image.parentElement;
+      if (!viewportElement) throw new Error('Не найден контейнер zoomable image.');
+      const viewport = viewportElement.getBoundingClientRect();
+      const rect = image.getBoundingClientRect();
+      return { viewport, image: rect };
+    });
+    check(
+      (panPlan.dx === 0 || (panBounds.image.left <= panBounds.viewport.left + 1 && panBounds.image.right >= panBounds.viewport.right - 1)) &&
+        (panPlan.dy === 0 || (panBounds.image.top <= panBounds.viewport.top + 1 && panBounds.image.bottom >= panBounds.viewport.bottom - 1)),
+      'перетаскивание панорамирует увеличенное фото, не выпуская его за края',
     );
     await lightbox.getByRole('button', { name: 'Сбросить масштаб' }).click();
-    check(
-      (await lightbox.locator('.product-lightbox__viewport').getAttribute('data-zoom')) === '1',
-      'кнопка сброса возвращает исходный масштаб',
-    );
+    await page.waitForFunction(() => document.querySelector('.product-lightbox__viewport')?.getAttribute('data-zoom') === '1');
+    await lightbox.getByRole('button', { name: 'Увеличить фото' }).click();
+    await page.waitForFunction(() => document.querySelector('.product-lightbox__viewport')?.getAttribute('data-zoom') === '1.5');
+    check(true, 'кнопка + плавно приближает фото');
+    await lightbox.getByRole('button', { name: 'Сбросить масштаб' }).click();
+    await page.waitForFunction(() => document.querySelector('.product-lightbox__viewport')?.getAttribute('data-zoom') === '1');
+    check(true, 'кнопка сброса плавно возвращает исходный масштаб');
     await lightbox.getByRole('button', { name: 'Следующее фото' }).click();
     check(
       normalize(await lightbox.locator('.product-lightbox__counter').innerText()) === '05 / 09',
@@ -1485,7 +1590,9 @@ try {
       send('pointerup', 21, 100);
       send('pointerup', 22, 140);
     });
-    await page.waitForFunction(() => document.querySelector('.product-lightbox__viewport')?.getAttribute('data-zoom') === '4');
+    await page.waitForFunction(
+      () => Number(document.querySelector('.product-lightbox__viewport')?.getAttribute('data-zoom')) > 3.9,
+    );
     check(true, 'щипок двумя пальцами увеличивает фото на мобильном');
     await lightbox.getByRole('button', { name: 'Закрыть просмотр фото' }).click();
     await lightbox.waitFor({ state: 'detached' });

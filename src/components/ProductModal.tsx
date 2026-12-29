@@ -27,6 +27,7 @@ import { useDialog } from '../hooks/useDialog';
 import { colorSwatch } from '../lib/colors';
 import { cx } from '../lib/format';
 import { ProductLightbox } from './ProductLightbox';
+import { ZoomableImage, type ZoomableImageHandle } from './ZoomableImage';
 import {
   isOrderableStockStatus,
   productStockStatus,
@@ -58,15 +59,14 @@ export function ProductModal() {
   const dialogRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const thumbsRef = useRef<HTMLDivElement>(null);
-  const slideImageRef = useRef<HTMLImageElement>(null);
+  const zoomRef = useRef<ZoomableImageHandle>(null);
   const initializedFor = useRef<number | null>(null);
   const dragRef = useRef<DragState | null>(null);
-  const suppressImageClickRef = useRef(false);
 
   const [index, setIndex] = useState(0);
   const [direction, setDirection] = useState<'next' | 'prev'>('next');
   const [dragOffset, setDragOffset] = useState(0);
-  const [imageLoaded, setImageLoaded] = useState(false);
+  const [loadedImageId, setLoadedImageId] = useState<number | null>(null);
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [selectedSize, setSelectedSize] = useState<string | null>(null);
   const [sizeError, setSizeError] = useState(false);
@@ -100,13 +100,6 @@ export function ProductModal() {
       setColorError(false);
     }
   }, [product]);
-
-  useEffect(() => {
-    // A cached image can finish loading before effects run, so check `complete`
-    // as well as relying on the onLoad handler.
-    const img = slideImageRef.current;
-    setImageLoaded(Boolean(img && img.complete && img.naturalWidth > 0));
-  }, [active?.id]);
 
   const go = useCallback(
     (delta: number) => {
@@ -143,11 +136,18 @@ export function ProductModal() {
     setDragOffset(0);
   };
 
+  const stepGallery = (delta: -1 | 1) => {
+    if ((zoomRef.current?.getScale() ?? 1) > 1) {
+      zoomRef.current?.panBy(delta * -72, 0);
+    } else {
+      go(delta);
+    }
+  };
+
   const handlePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (total < 2) return;
     if ((event.target as HTMLElement).closest('button')) return;
     if (event.pointerType === 'mouse' && event.button !== 0) return;
-    suppressImageClickRef.current = false;
     dragRef.current = {
       pointerId: event.pointerId,
       startX: event.clientX,
@@ -186,13 +186,8 @@ export function ProductModal() {
     setDragOffset(0);
     if (!wasHorizontal || total < 2) return;
     const threshold = Math.min(90, Math.max(42, (stageRef.current?.clientWidth ?? 600) * 0.11));
-    if (dx <= -threshold) {
-      suppressImageClickRef.current = true;
-      go(1);
-    } else if (dx >= threshold) {
-      suppressImageClickRef.current = true;
-      go(-1);
-    }
+    if (dx <= -threshold) go(1);
+    else if (dx >= threshold) go(-1);
   };
 
   const cancelDrag = (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -233,10 +228,10 @@ export function ProductModal() {
     if (!product || lightboxOpen) return;
     if (event.key === 'ArrowRight') {
       event.preventDefault();
-      go(1);
+      stepGallery(1);
     } else if (event.key === 'ArrowLeft') {
       event.preventDefault();
-      go(-1);
+      stepGallery(-1);
     }
   };
 
@@ -311,30 +306,19 @@ export function ProductModal() {
                     key={active.id}
                     className={cx('pdp-slide__inner', `pdp-slide__inner--${direction}`)}
                   >
-                    <img
-                      ref={slideImageRef}
+                    <ZoomableImage
+                      key={active.id}
+                      ref={zoomRef}
                       src={active.url}
                       alt={`${product.name} — фото ${index + 1} из ${total}`}
-                      className={cx('pdp-slide__img', imageLoaded && 'is-loaded')}
-                      role="button"
-                      tabIndex={0}
-                      aria-label={`Открыть фото ${index + 1} из ${total} крупно`}
-                      draggable={false}
-                      onLoad={() => setImageLoaded(true)}
-                      onDragStart={(event) => event.preventDefault()}
-                      onClick={() => {
-                        if (suppressImageClickRef.current) {
-                          suppressImageClickRef.current = false;
-                          return;
-                        }
-                        setLightboxOpen(true);
-                      }}
-                      onKeyDown={(event) => {
-                        if (event.key === 'Enter' || event.key === ' ') {
-                          event.preventDefault();
-                          setLightboxOpen(true);
-                        }
-                      }}
+                      viewportClassName="pdp-zoom-viewport"
+                      imageClassName={cx(
+                        'pdp-slide__img',
+                        loadedImageId === active.id && 'is-loaded',
+                      )}
+                      onLoad={() => setLoadedImageId(active.id)}
+                      onActivate={() => setLightboxOpen(true)}
+                      onSwipe={go}
                     />
                   </div>
                 </div>
@@ -353,7 +337,7 @@ export function ProductModal() {
                       type="button"
                       className="pdp-arrow pdp-arrow--prev"
                       aria-label="Предыдущее фото"
-                      onClick={() => go(-1)}
+                      onClick={() => stepGallery(-1)}
                     >
                       <ChevronLeft size={24} aria-hidden="true" />
                     </button>
@@ -361,7 +345,7 @@ export function ProductModal() {
                       type="button"
                       className="pdp-arrow pdp-arrow--next"
                       aria-label="Следующее фото"
-                      onClick={() => go(1)}
+                      onClick={() => stepGallery(1)}
                     >
                       <ChevronRight size={24} aria-hidden="true" />
                     </button>
