@@ -26,6 +26,7 @@ import { useToast } from '../context/ToastContext';
 import { useDialog } from '../hooks/useDialog';
 import { colorSwatch } from '../lib/colors';
 import { cx } from '../lib/format';
+import { ProductLightbox } from './ProductLightbox';
 import {
   isOrderableStockStatus,
   productStockStatus,
@@ -60,11 +61,13 @@ export function ProductModal() {
   const slideImageRef = useRef<HTMLImageElement>(null);
   const initializedFor = useRef<number | null>(null);
   const dragRef = useRef<DragState | null>(null);
+  const suppressImageClickRef = useRef(false);
 
   const [index, setIndex] = useState(0);
   const [direction, setDirection] = useState<'next' | 'prev'>('next');
   const [dragOffset, setDragOffset] = useState(0);
   const [imageLoaded, setImageLoaded] = useState(false);
+  const [lightboxOpen, setLightboxOpen] = useState(false);
   const [selectedSize, setSelectedSize] = useState<string | null>(null);
   const [sizeError, setSizeError] = useState(false);
   const [selectedColor, setSelectedColor] = useState<string | null>(null);
@@ -144,6 +147,7 @@ export function ProductModal() {
     if (total < 2) return;
     if ((event.target as HTMLElement).closest('button')) return;
     if (event.pointerType === 'mouse' && event.button !== 0) return;
+    suppressImageClickRef.current = false;
     dragRef.current = {
       pointerId: event.pointerId,
       startX: event.clientX,
@@ -182,8 +186,13 @@ export function ProductModal() {
     setDragOffset(0);
     if (!wasHorizontal || total < 2) return;
     const threshold = Math.min(90, Math.max(42, (stageRef.current?.clientWidth ?? 600) * 0.11));
-    if (dx <= -threshold) go(1);
-    else if (dx >= threshold) go(-1);
+    if (dx <= -threshold) {
+      suppressImageClickRef.current = true;
+      go(1);
+    } else if (dx >= threshold) {
+      suppressImageClickRef.current = true;
+      go(-1);
+    }
   };
 
   const cancelDrag = (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -221,7 +230,7 @@ export function ProductModal() {
   };
 
   const handleDialogKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
-    if (!product) return;
+    if (!product || lightboxOpen) return;
     if (event.key === 'ArrowRight') {
       event.preventDefault();
       go(1);
@@ -234,6 +243,7 @@ export function ProductModal() {
   const dialogLabel = product ? undefined : loading ? 'Загрузка товара' : 'Товар не найден';
 
   return (
+    <>
     <div
       className="pdp-overlay"
       onMouseDown={(event) => {
@@ -306,9 +316,25 @@ export function ProductModal() {
                       src={active.url}
                       alt={`${product.name} — фото ${index + 1} из ${total}`}
                       className={cx('pdp-slide__img', imageLoaded && 'is-loaded')}
+                      role="button"
+                      tabIndex={0}
+                      aria-label={`Открыть фото ${index + 1} из ${total} крупно`}
                       draggable={false}
                       onLoad={() => setImageLoaded(true)}
                       onDragStart={(event) => event.preventDefault()}
+                      onClick={() => {
+                        if (suppressImageClickRef.current) {
+                          suppressImageClickRef.current = false;
+                          return;
+                        }
+                        setLightboxOpen(true);
+                      }}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter' || event.key === ' ') {
+                          event.preventDefault();
+                          setLightboxOpen(true);
+                        }
+                      }}
                     />
                   </div>
                 </div>
@@ -454,6 +480,18 @@ export function ProductModal() {
                 </fieldset>
               )}
 
+              {product.material?.trim() && (
+                <section className="pdp-specs" aria-label="Характеристики товара">
+                  <h3>Характеристики</h3>
+                  <dl>
+                    <div>
+                      <dt>Материал</dt>
+                      <dd>{product.material}</dd>
+                    </div>
+                  </dl>
+                </section>
+              )}
+
               <button
                 type="button"
                 className="btn btn--dark btn--lg pdp-add"
@@ -568,5 +606,15 @@ export function ProductModal() {
         )}
       </div>
     </div>
+    {lightboxOpen && product && active && (
+      <ProductLightbox
+        productName={product.name}
+        images={product.images}
+        index={index}
+        onNavigate={selectImage}
+        onClose={() => setLightboxOpen(false)}
+      />
+    )}
+    </>
   );
 }

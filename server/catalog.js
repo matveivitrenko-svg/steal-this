@@ -146,6 +146,7 @@ export function serializeProduct(productRow, categoryName, imageRows) {
     name: productRow.name,
     price: productRow.price,
     description: productRow.description,
+    material: typeof productRow.material === 'string' ? productRow.material : '',
     categoryId: productRow.category_id,
     categoryName,
     inStock: isOrderableStockStatus(stockStatus),
@@ -258,6 +259,12 @@ export function validateProductInput(db, raw) {
     fields.description = 'Описание не должно превышать 3000 символов.';
   }
 
+  const material =
+    typeof raw.material === 'string' ? raw.material.trim().replace(/\s+/g, ' ') : '';
+  if (material.length > 160) {
+    fields.material = 'Материал не должен превышать 160 символов.';
+  }
+
   const categoryId = Number(raw.categoryId);
   const category = Number.isInteger(categoryId)
     ? db.prepare('SELECT id FROM categories WHERE id = ?').get(categoryId)
@@ -291,6 +298,7 @@ export function validateProductInput(db, raw) {
     name,
     price,
     description,
+    material,
     categoryId,
     stockStatus,
     inStock: isOrderableStockStatus(stockStatus),

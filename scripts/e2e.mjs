@@ -663,6 +663,35 @@ try {
     await waitForSlide(page, af1.images[3].url);
     check(true, 'клавиша ← переключает на предыдущее фото');
 
+    await page.locator('.pdp-slide__img').click();
+    const lightbox = page.locator('.product-lightbox');
+    await lightbox.waitFor();
+    check(
+      await lightbox.locator('.product-lightbox__thumbs [role="tab"]').count() === 9,
+      'лайтбокс содержит все 9 фото товара',
+    );
+    await lightbox.getByRole('button', { name: 'Увеличить фото' }).click();
+    check(
+      (await lightbox.locator('.product-lightbox__viewport').getAttribute('data-zoom')) === '1.5',
+      'кнопка + приближает фото',
+    );
+    await lightbox.getByRole('button', { name: 'Сбросить масштаб' }).click();
+    check(
+      (await lightbox.locator('.product-lightbox__viewport').getAttribute('data-zoom')) === '1',
+      'кнопка сброса возвращает исходный масштаб',
+    );
+    await lightbox.getByRole('button', { name: 'Следующее фото' }).click();
+    check(
+      normalize(await lightbox.locator('.product-lightbox__counter').innerText()) === '05 / 09',
+      'в лайтбоксе можно переключать все фото',
+    );
+    await page.keyboard.press('Escape');
+    await lightbox.waitFor({ state: 'detached' });
+    check(
+      (await page.locator('.pdp').count()) === 1,
+      'Esc закрывает лайтбокс, не закрывая карточку товара',
+    );
+
     await page.locator('.pdp-close').click();
     await page.locator('.pdp-overlay').waitFor({ state: 'detached' });
     await page.waitForURL((url) => url.pathname === '/catalog');
@@ -961,6 +990,7 @@ try {
     await page.locator('#product-price').fill('77');
     await page.locator('#product-category').selectOption({ label: 'Одежда' });
     await page.locator('#product-description').fill('Тестовое описание товара, созданного в E2E-проверке.');
+    await page.locator('#product-material').fill('100% хлопок');
     await page.locator('#product-colors').fill('Красный, Синий');
     await page.locator('#product-sizes').fill('S, M, L');
     const stockLabels = (await page.locator('.stock-choice__option').allInnerTexts()).map((text) =>
@@ -1024,6 +1054,7 @@ try {
     const created = store.products.find((product) => product.name === 'E2E Кроссовок');
     check(Boolean(created), 'новый товар появился в публичном API витрины');
     check(created.price === 77 && created.categoryName === 'Одежда', 'цена и категория сохранены верно');
+    check(created.material === '100% хлопок', 'материал сохраняется в товаре и API');
     check(
       created.inStock === true && created.stockStatus === 'in_stock' && created.isPopular === true,
       'наличие и популярность сохранены',
@@ -1063,6 +1094,10 @@ try {
     await waitForCounter(page, '01/03');
     await waitForSlide(page, created.images[0].url);
     check(true, 'миниатюра переключает на первое фото');
+    check(
+      normalize(await page.locator('.pdp-specs').innerText()).includes('100% хлопок'),
+      'заполненный материал показан в характеристиках товара',
+    );
     const pdpColorLabels = (await page.locator('.pdp-color').allInnerTexts()).map(normalize);
     check(JSON.stringify(pdpColorLabels) === JSON.stringify(['Красный', 'Синий']), 'в карточке товара доступны оба цвета');
     check(await page.locator('.pdp-color.is-selected').count() === 0, 'при нескольких цветах цвет не выбран автоматически');
@@ -1099,6 +1134,7 @@ try {
       .evaluate((select) => select.options[select.selectedIndex]?.textContent?.trim());
     check(selectedCategory === 'Одежда', 'при редактировании выбрана категория товара «Одежда», а не первая из списка');
     check(await page.locator('#product-colors').inputValue() === 'Красный, Синий', 'в форме редактирования показаны текущие цвета товара');
+    check(await page.locator('#product-material').inputValue() === '100% хлопок', 'в форме редактирования загружен материал товара');
     check(await page.locator('[data-testid="media-tile"]').count() === 3, 'в форме редактирования видны все 3 фото');
     const mainIndex = () =>
       page.$$eval('[data-testid="media-tile"]', (tiles) => tiles.findIndex((tile) => tile.classList.contains('is-main')));
@@ -1136,6 +1172,7 @@ try {
     const updated = productRes.data.product;
     adminState.updated = updated;
     check(updated.name === 'E2E Кроссовок Updated' && updated.price === 88, 'новое название и цена сохранены');
+    check(updated.material === '100% хлопок', 'материал не теряется при редактировании товара');
     check(JSON.stringify(updated.colors) === JSON.stringify(['Синий', 'Зелёный']), 'изменённые цвета сохранены');
     check(updated.categoryName === 'Одежда', 'категория не изменилась');
     check(updated.images.length === 3, 'после редактирования у товара 3 фото');
@@ -1414,6 +1451,45 @@ try {
     await waitForCounter(page, '06/09');
     await waitForSlide(page, af1.images[5].url);
     check(true, 'нажатие на миниатюру на мобильном переключает фото');
+
+    await page.locator('.pdp-slide__img').click();
+    const lightbox = page.locator('.product-lightbox');
+    await lightbox.waitFor();
+    const lightboxViewport = lightbox.locator('.product-lightbox__viewport');
+    await lightboxViewport.evaluate((element) => {
+      const tap = (pointerId) => {
+        const options = { bubbles: true, cancelable: true, pointerId, pointerType: 'touch', clientX: 120, clientY: 120 };
+        element.dispatchEvent(new PointerEvent('pointerdown', options));
+        element.dispatchEvent(new PointerEvent('pointerup', options));
+      };
+      tap(11);
+      tap(12);
+    });
+    await page.waitForFunction(() => document.querySelector('.product-lightbox__viewport')?.getAttribute('data-zoom') === '2');
+    check(true, 'двойное касание на мобильном увеличивает фото');
+
+    await lightboxViewport.evaluate((element) => {
+      const send = (type, pointerId, clientX) => {
+        element.dispatchEvent(new PointerEvent(type, {
+          bubbles: true,
+          cancelable: true,
+          pointerId,
+          pointerType: 'touch',
+          clientX,
+          clientY: 120,
+        }));
+      };
+      send('pointerdown', 21, 100);
+      send('pointerdown', 22, 120);
+      send('pointermove', 22, 140);
+      send('pointerup', 21, 100);
+      send('pointerup', 22, 140);
+    });
+    await page.waitForFunction(() => document.querySelector('.product-lightbox__viewport')?.getAttribute('data-zoom') === '4');
+    check(true, 'щипок двумя пальцами увеличивает фото на мобильном');
+    await lightbox.getByRole('button', { name: 'Закрыть просмотр фото' }).click();
+    await lightbox.waitFor({ state: 'detached' });
+    check((await page.locator('.pdp').count()) === 1, 'закрытие лайтбокса оставляет карточку товара открытой на мобильном');
 
     // Добавление в корзину и проверка, что уведомление не перекрывает нижнюю панель
     await page.locator('.pdp-size:not(:disabled)').first().click();

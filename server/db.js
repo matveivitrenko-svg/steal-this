@@ -47,6 +47,7 @@ export function migrate(db) {
       name TEXT NOT NULL,
       price INTEGER NOT NULL CHECK (price >= 0),
       description TEXT NOT NULL DEFAULT '',
+      material TEXT NOT NULL DEFAULT '',
       category_id INTEGER NOT NULL REFERENCES categories(id) ON DELETE RESTRICT,
       in_stock INTEGER NOT NULL DEFAULT 1 CHECK (in_stock IN (0, 1)),
       stock_status TEXT NOT NULL DEFAULT 'in_stock' CHECK (stock_status IN ('in_stock', 'on_order', 'out_of_stock')),
@@ -107,6 +108,9 @@ export function migrate(db) {
   // Lightweight migrations for databases created before product colors were added.
   if (!hasColumn(db, 'products', 'colors')) {
     db.exec("ALTER TABLE products ADD COLUMN colors TEXT NOT NULL DEFAULT '[]'");
+  }
+  if (!hasColumn(db, 'products', 'material')) {
+    db.exec("ALTER TABLE products ADD COLUMN material TEXT NOT NULL DEFAULT ''");
   }
   if (!hasColumn(db, 'products', 'stock_status')) {
     db.exec(

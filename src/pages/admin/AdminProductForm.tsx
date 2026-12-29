@@ -77,6 +77,7 @@ export default function AdminProductForm() {
   const [price, setPrice] = useState('');
   const [categoryId, setCategoryId] = useState('');
   const [description, setDescription] = useState('');
+  const [material, setMaterial] = useState('');
   const [sizesText, setSizesText] = useState('');
   const [colorsText, setColorsText] = useState('');
   const [stockStatus, setStockStatus] = useState<StockStatus>('in_stock');
@@ -119,6 +120,7 @@ export default function AdminProductForm() {
       setPrice(String(product.price));
       setCategoryId(String(product.categoryId));
       setDescription(product.description);
+      setMaterial(product.material ?? '');
       setSizesText(product.sizes.join(', '));
       setColorsText(product.colors.join(', '));
       setStockStatus(productStockStatus(product));
@@ -254,6 +256,9 @@ export default function AdminProductForm() {
 
     if (description.trim().length > 3000) errors.description = 'Не более 3000 символов.';
 
+    const normalizedMaterial = material.trim().replace(/\s+/g, ' ');
+    if (normalizedMaterial.length > 160) errors.material = 'Не более 160 символов.';
+
     const sizes = sizesText
       .split(',')
       .map((size) => size.trim().replace(/\s+/g, ' '))
@@ -282,7 +287,13 @@ export default function AdminProductForm() {
     }
 
     setFieldErrors(errors);
-    return { errors, priceNumber, sizes: Array.from(new Set(sizes)), colors };
+    return {
+      errors,
+      priceNumber,
+      material: normalizedMaterial,
+      sizes: Array.from(new Set(sizes)),
+      colors,
+    };
   };
 
   const handleSubmit = async (event: FormEvent) => {
@@ -290,7 +301,7 @@ export default function AdminProductForm() {
     if (submitting) return;
     setFormError(null);
 
-    const { errors, priceNumber, sizes, colors } = validate();
+    const { errors, priceNumber, material: normalizedMaterial, sizes, colors } = validate();
     if (Object.keys(errors).length > 0) {
       setFormError('Проверьте выделенные поля и исправьте ошибки.');
       window.requestAnimationFrame(() => {
@@ -328,6 +339,7 @@ export default function AdminProductForm() {
       price: priceNumber,
       categoryId: Number(categoryId),
       description: description.trim(),
+      material: normalizedMaterial,
       sizes,
       colors,
       stockStatus,
@@ -567,7 +579,7 @@ export default function AdminProductForm() {
                       setDescription(event.target.value);
                       clearFieldError('description');
                     }}
-                    placeholder="Материалы, особенности модели, советы по уходу и размеру…"
+                    placeholder="Особенности модели, советы по уходу и размеру…"
                     maxLength={3100}
                     aria-invalid={Boolean(fieldErrors.description)}
                   />
@@ -576,6 +588,30 @@ export default function AdminProductForm() {
                   </span>
                   {fieldErrors.description && (
                     <span className="field__error">{fieldErrors.description}</span>
+                  )}
+                </label>
+                <label className={cx('field', fieldErrors.material && 'has-error')}>
+                  <span className="field__label">Материал</span>
+                  <input
+                    id={inputId('material')}
+                    className="input"
+                    type="text"
+                    value={material}
+                    onChange={(event) => {
+                      setMaterial(event.target.value);
+                      clearFieldError('material');
+                    }}
+                    placeholder="Например, 100% хлопок, полиэстер, флис"
+                    maxLength={161}
+                    aria-invalid={Boolean(fieldErrors.material)}
+                    aria-describedby={fieldErrors.material ? 'product-material-error' : undefined}
+                  />
+                  {fieldErrors.material ? (
+                    <span className="field__error" id="product-material-error">
+                      {fieldErrors.material}
+                    </span>
+                  ) : (
+                    <span className="field__hint">{material.trim().length} / 160 символов</span>
                   )}
                 </label>
               </div>

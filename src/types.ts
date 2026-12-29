@@ -22,6 +22,7 @@ export interface Product {
   name: string;
   price: number;
   description: string;
+  material: string;
   categoryId: number;
   categoryName: string;
   inStock: boolean;

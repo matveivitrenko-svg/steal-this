@@ -188,12 +188,12 @@ test('migration adds stock_status and preserves legacy in_stock values', () => {
 
     migrate(legacy);
     const rows = legacy
-      .prepare('SELECT slug, in_stock, stock_status FROM products ORDER BY id ASC')
+      .prepare('SELECT slug, in_stock, stock_status, material FROM products ORDER BY id ASC')
       .all()
       .map((row) => ({ ...row }));
     assert.deepEqual(rows, [
-      { slug: 'legacy-in-stock', in_stock: 1, stock_status: 'in_stock' },
-      { slug: 'legacy-out', in_stock: 0, stock_status: 'out_of_stock' },
+      { slug: 'legacy-in-stock', in_stock: 1, stock_status: 'in_stock', material: '' },
+      { slug: 'legacy-out', in_stock: 0, stock_status: 'out_of_stock', material: '' },
     ]);
 
     // Repeated migration is safe.
@@ -384,6 +384,7 @@ test('creating a product: upload, order, main photo selection and file storage',
     name: '  Тестовый   Кроссовок  ',
     price: '100',
     description: 'Описание тестового товара.',
+    material: '  100%   хлопок  ',
     categoryId: state.shoes.id,
     sizes: '41, 42, 41, 43',
     colors: 'Чёрный, Белый, чёрный, Красный',
@@ -406,6 +407,7 @@ test('creating a product: upload, order, main photo selection and file storage',
 
   assert.equal(product.name, 'Тестовый Кроссовок');
   assert.equal(product.price, 100);
+  assert.equal(product.material, '100% хлопок');
   assert.equal(product.categoryId, state.shoes.id);
   assert.equal(product.categoryName, 'Кроссовки');
   assert.equal(product.inStock, true);
@@ -514,6 +516,7 @@ test('product creation validation: fields, MIME types, image references and limi
       name: 'A',
       price: 0,
       description: 'x'.repeat(3001),
+      material: 'x'.repeat(161),
       categoryId: 999999,
       sizes: Array.from({ length: 25 }, (_, i) => `S${i}`).join(','),
       colors: Array.from({ length: 17 }, (_, i) => `Цвет ${i}`).join(','),
@@ -525,7 +528,7 @@ test('product creation validation: fields, MIME types, image references and limi
     [file('ok.png', 'image/png', png)],
   );
   assert.equal(invalid.status, 422);
-  for (const field of ['name', 'price', 'description', 'categoryId', 'sizes', 'colors']) {
+  for (const field of ['name', 'price', 'description', 'material', 'categoryId', 'sizes', 'colors']) {
     assert.ok(invalid.data.fields[field], `expected error for ${field}`);
   }
 
@@ -624,6 +627,7 @@ test('editing a product: reorder, replace main photo, add and delete files', asy
     name: 'Тестовый Кроссовок 2',
     price: 80,
     description: 'Обновлённое описание.',
+    material: 'Мягкий флис',
     categoryId: state.clothes.id,
     sizes: 'M, L',
     colors: 'Белый, Красный, белый',
@@ -643,6 +647,7 @@ test('editing a product: reorder, replace main photo, add and delete files', asy
 
   assert.equal(updated.name, 'Тестовый Кроссовок 2');
   assert.equal(updated.price, 80);
+  assert.equal(updated.material, 'Мягкий флис');
   assert.equal(updated.categoryId, state.clothes.id);
   assert.equal(updated.categoryName, 'Одежда и аксессуары');
   assert.deepEqual(updated.sizes, ['M', 'L']);
@@ -731,6 +736,7 @@ test('editing a product: reorder, replace main photo, add and delete files', asy
   assert.deepEqual(await uploadFiles(), filesAfter);
   const unchanged = await req('GET', `/api/products/${p1.slug}`);
   assert.equal(unchanged.data.product.name, 'Тестовый Кроссовок 2');
+  assert.equal(unchanged.data.product.material, 'Мягкий флис');
   assert.equal(unchanged.data.product.images.length, 3);
 
   // Second product with the same name gets a unique slug; no sizes, cheaper price.

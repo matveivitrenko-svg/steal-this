@@ -517,14 +517,15 @@ export function createApp({
       const info = db
         .prepare(
           `INSERT INTO products
-            (slug, name, price, description, category_id, in_stock, stock_status, is_popular, sizes, colors, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            (slug, name, price, description, material, category_id, in_stock, stock_status, is_popular, sizes, colors, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
         .run(
           slug,
           fields.name,
           fields.price,
           fields.description,
+          fields.material,
           fields.categoryId,
           fields.inStock ? 1 : 0,
           fields.stockStatus,
@@ -578,6 +579,7 @@ export function createApp({
 
     const data = parseJsonField(req.body?.data);
     const fields = validateProductInput(db, data);
+    if (data.material === undefined) fields.material = existing.material ?? '';
     const files = Array.isArray(req.files) ? req.files : [];
     const order = parseImageOrder(data.imageOrder);
     if (order.length > cfg.maxImages) {
@@ -632,13 +634,14 @@ export function createApp({
       db.exec('BEGIN IMMEDIATE');
       db.prepare(
         `UPDATE products
-         SET name = ?, price = ?, description = ?, category_id = ?, in_stock = ?, stock_status = ?, is_popular = ?,
+         SET name = ?, price = ?, description = ?, material = ?, category_id = ?, in_stock = ?, stock_status = ?, is_popular = ?,
              sizes = ?, colors = ?, updated_at = ?
          WHERE id = ?`,
       ).run(
         fields.name,
         fields.price,
         fields.description,
+        fields.material,
         fields.categoryId,
         fields.inStock ? 1 : 0,
         fields.stockStatus,
