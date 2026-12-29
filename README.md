@@ -283,8 +283,8 @@ npm run test:e2e        # сначала npm run build, затем node scripts/
 
 1. Загрузите репозиторий на GitHub (например, `steal-this`).
 2. Откройте **Render Dashboard → New → Blueprint** (<https://dashboard.render.com/blueprint/new>) и выберите ваш репозиторий `steal-this`.
-3. Render автоматически создаст бесплатный веб-сервис `steal-this` на Docker с HTTPS-адресом вида **`https://steal-this.onrender.com`**, сгенерирует безопасный `ADMIN_PASSWORD` (его можно посмотреть или изменить во вкладке **Environment** в Render) и поднимет витрину со всеми вашими товарами из `seed-snapshot/`.
-4. Если вы обновили товары локально и хотите перенести каталог в облако, выполните `npm run catalog:export`, закоммитьте `seed-snapshot/` и отправьте `git push` — Render автоматически обновит сайт.
+3. Render автоматически создаст бесплатный веб-сервис `steal-this` на Docker с HTTPS-адресом вида **`https://steal-this.onrender.com`** и поднимет витрину со всеми вашими товарами из `seed-snapshot/`. При создании Blueprint укажите свой `ADMIN_PASSWORD` (в `render.yaml` для него стоит `sync: false`, чтобы пароль не хранился в репозитории); позже его можно изменить во вкладке **Environment** в Render.
+4. Если вы обновили товары локально и хотите перенести каталог в облако, выполните `npm run catalog:export`, закоммитьте `seed-snapshot/` и отправьте `git push` — Render автоматически обновит сайт (в `render.yaml` включён `autoDeployTrigger: commit`).
 
 > На бесплатном тарифе Render файловая система контейнера временная (сбрасывается при редеплое), поэтому стартовый каталог восстанавливается из `seed-snapshot/`. Для постоянного хранения новых заказов и правок прямо на сервере подключите Render Persistent Disk или разверните проект на VPS.
 
