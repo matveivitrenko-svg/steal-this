@@ -480,7 +480,10 @@ export function ProductModal() {
                   <Truck size={20} aria-hidden="true" />
                   <div>
                     <b>Доставка по СНГ — 1–14 дней</b>
-                    <span>Бесплатно при заказе от {formatPrice(shipping.freeFrom)}</span>
+                    <span>
+                      {formatPrice(shipping.cost)}, бесплатно при заказе от{' '}
+                      {formatPrice(shipping.freeFrom)}
+                    </span>
                   </div>
                 </li>
                 <li>

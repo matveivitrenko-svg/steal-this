@@ -688,7 +688,10 @@ try {
       'выбор крипты возвращает реквизиты кошельков',
     );
     const summary = normalize(await page.locator('.checkout-summary').innerText());
-    check(summary.includes('89 $') && summary.includes('15 $') && summary.includes('104 $'), 'итог оформления: 89 + 15 = 104 $');
+    check(
+      summary.includes('89 $') && summary.includes('10 $') && summary.includes('99 $'),
+      'итог оформления: 89 + 10 = 99 $',
+    );
     check((await page.locator('#checkout-form input[autocomplete="address-level2"]').count()) === 1, 'для доставки запрашиваются город и адрес');
 
     // Валидация пустой формы (без запроса на сервер)
@@ -726,7 +729,7 @@ try {
     );
     const successSummary = normalize(await page.locator('.cart-success__summary').innerText());
     check(
-      successSummary.includes('89 $') && successSummary.includes('15 $') && successSummary.includes('104 $'),
+      successSummary.includes('89 $') && successSummary.includes('10 $') && successSummary.includes('99 $'),
       'в подтверждении заказа верные суммы',
     );
     await page.waitForFunction(() => localStorage.getItem('steal_this_cart_v2') === '[]');
@@ -1070,7 +1073,10 @@ try {
       cardText.includes(af1.name) && cardText.includes('Цвет: Белый') && cardText.includes('Размер: 40'),
       'в заказе верные товар, цвет и размер',
     );
-    check(cardText.includes('104 $') && cardText.includes('15 $') && cardText.includes('Алматы'), 'в заказе верные суммы (товары, доставка, итог) и город');
+    check(
+      cardText.includes('99 $') && cardText.includes('10 $') && cardText.includes('Алматы'),
+      'в заказе верные суммы (товары, доставка, итог) и город',
+    );
     check(cardText.includes('По СНГ · 1–14 дней'), 'в заказе указана доставка по СНГ 1–14 дней');
     check(cardText.includes('Крипта'), 'в заказе указан способ оплаты «Крипта»');
     check(normalize(await card.locator('.status-pill').innerText()) === 'Новый', 'новый заказ имеет статус «Новый»');

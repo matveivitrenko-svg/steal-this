@@ -146,7 +146,7 @@ test('health, storefront and security headers', async () => {
   assert.equal(store.status, 200);
   assert.deepEqual(store.data.products, []);
   assert.deepEqual(store.data.categories, []);
-  assert.deepEqual(store.data.shipping, { freeFrom: 100, cost: 15 });
+  assert.deepEqual(store.data.shipping, { freeFrom: 100, cost: 10 });
   assert.equal(store.headers.get('cache-control'), 'no-store');
 
   // Helmet security headers
@@ -737,15 +737,15 @@ test('orders: server-side pricing, delivery rules and validation', async () => {
   assert.equal(orderB.data.order.total, 100);
   assert.equal(orderB.data.order.paymentMethod, 'card');
 
-  // Order C: 80 $ → +15 $ delivery.
+  // Order C: 80 $ → +10 $ delivery.
   const orderC = await req('POST', '/api/orders', {
     json: { customer, items: [{ productId: p1.id, size: 'L', color: 'Белый', quantity: 1 }] },
   });
   assert.equal(orderC.status, 201);
   assert.equal(orderC.data.order.number, 'ST-00003');
   assert.equal(orderC.data.order.subtotal, 80);
-  assert.equal(orderC.data.order.shipping, 15);
-  assert.equal(orderC.data.order.total, 95);
+  assert.equal(orderC.data.order.shipping, 10);
+  assert.equal(orderC.data.order.total, 90);
 
   // Order D: another paid-delivery order, crypto payment.
   const orderD = await req('POST', '/api/orders', {
@@ -757,8 +757,8 @@ test('orders: server-side pricing, delivery rules and validation', async () => {
   assert.equal(orderD.status, 201);
   assert.equal(orderD.data.order.number, 'ST-00004');
   assert.equal(orderD.data.order.subtotal, 80);
-  assert.equal(orderD.data.order.shipping, 15);
-  assert.equal(orderD.data.order.total, 95);
+  assert.equal(orderD.data.order.shipping, 10);
+  assert.equal(orderD.data.order.total, 90);
 
   // Order E: product without sizes/colors ignores supplied size and color; 5×20 = 100 $ → free delivery.
   const orderE = await req('POST', '/api/orders', {
@@ -966,8 +966,8 @@ test('admin orders: listing, snapshots and status updates', async () => {
   assert.equal(paidDelivery.paymentMethod, 'crypto');
   assert.equal(paidDelivery.city, 'Алматы');
   assert.equal(paidDelivery.subtotal, 80);
-  assert.equal(paidDelivery.shipping, 15);
-  assert.equal(paidDelivery.total, 95);
+  assert.equal(paidDelivery.shipping, 10);
+  assert.equal(paidDelivery.total, 90);
   assert.equal(paidDelivery.items[0].color, 'Красный');
 
   const colorIgnored = list.data.orders.find((order) => order.number === 'ST-00005');

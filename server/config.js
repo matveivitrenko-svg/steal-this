@@ -32,7 +32,7 @@ export function loadConfig(overrides = {}) {
     maxImageMb,
     maxImageBytes: maxImageMb * 1024 * 1024,
     freeShippingThreshold: 100,
-    shippingCost: 15,
+    shippingCost: 10,
     nodeEnv: process.env.NODE_ENV || 'development',
     ...overrides,
   };
