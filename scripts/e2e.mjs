@@ -624,6 +624,41 @@ try {
   });
 
   // =====================================================================
+  await step('Покупка из карточки товара и мобильные hit-targets', async () => {
+    const ctx = await createUsdContext({ viewport: { width: 1440, height: 1000 }, locale: 'ru-RU' });
+    const page = await ctx.newPage();
+    page.setDefaultTimeout(15000);
+    instrument(page, 'card-purchase-desktop');
+
+    await page.goto(`${base}/catalog`, { waitUntil: 'domcontentloaded' });
+    await waitForCardCount(page, totalSeedProducts);
+    const quickAdd = page.locator('.product-card__purchase--quick').first();
+    await quickAdd.waitFor();
+    const desktopTarget = await quickAdd.boundingBox();
+    check(Boolean(desktopTarget && desktopTarget.height >= 52), 'кнопка покупки в карточке товара крупная на desktop');
+    await quickAdd.click();
+    await page.locator('.toast').filter({ hasText: 'Товар добавлен в корзину' }).waitFor();
+    check(await page.locator('.header .cart-badge').innerText() === '1', 'быстрое добавление обновляет счётчик корзины');
+    const storedCart = await page.evaluate(() => JSON.parse(localStorage.getItem('steal_this_cart_v2') ?? '[]'));
+    check(storedCart.length === 1 && storedCart[0].quantity === 1, 'быстрое добавление сохраняет одну позицию в localStorage');
+
+    const headerCart = await page.locator('.header__cart').boundingBox();
+    check(Boolean(headerCart && headerCart.width >= 52 && headerCart.height >= 52), 'кнопка корзины увеличена на desktop');
+    await page.locator('.header__cart').click();
+    await page.locator('.cart-drawer').waitFor();
+    await page.locator('.cart-item__remove').click();
+    check(await page.locator('.header .cart-badge').count() === 0, 'удаление позиции из корзины работает после быстрого добавления');
+
+    await page.setViewportSize({ width: 360, height: 800 });
+    const mobileTarget = await page.locator('.product-card__purchase--quick').first().boundingBox();
+    const mobileCart = await page.locator('.header__cart').boundingBox();
+    check(Boolean(mobileTarget && mobileTarget.height >= 48), 'кнопка покупки в карточке имеет удобную высоту на mobile');
+    check(Boolean(mobileCart && mobileCart.width >= 48 && mobileCart.height >= 48), 'кнопка корзины остаётся удобной на mobile');
+    await assertNoOverflow(page, 'каталог с кнопками покупки на mobile');
+    await ctx.close();
+  });
+
+  // =====================================================================
   await step('Карточка товара (desktop): 9 фото, стрелки, миниатюры, клавиатура', async () => {
     const ctx = await createUsdContext({ viewport: { width: 1440, height: 1000 }, locale: 'ru-RU' });
     const page = await ctx.newPage();
@@ -811,6 +846,10 @@ try {
     const page = await ctx.newPage();
     page.setDefaultTimeout(15000);
     instrument(page, 'cart-desktop');
+    const orderRequests = [];
+    page.on('request', (request) => {
+      if (request.method() === 'POST' && request.url().endsWith('/api/orders')) orderRequests.push(request);
+    });
 
     await page.goto(`${base}/catalog`, { waitUntil: 'domcontentloaded' });
     await waitForCardCount(page, totalSeedProducts);
@@ -953,12 +992,16 @@ try {
     await page.locator('.checkbox__box').click();
     check(await page.locator('#checkout-form input[type="checkbox"]').isChecked(), 'галочка согласия на обработку данных устанавливается');
 
-    await page.locator('.cart-drawer__submit').click();
+    await page.locator('.cart-drawer__submit').evaluate((button) => {
+      button.click();
+      button.click();
+    });
     await page.locator('.cart-success').waitFor();
     const successText = normalize(await page.locator('.cart-success').innerText());
     const numberMatch = successText.match(/ST-\d{5}/);
     orderNumber = numberMatch ? numberMatch[0] : '';
     check(orderNumber === 'ST-00001', `заказ успешно оформлен, номер ${orderNumber}`);
+    check(orderRequests.length === 1, 'двойное нажатие «Приобрести» отправляет ровно один заказ');
     check(
       (await page.locator('.cart-success [data-testid="crypto-wallets"]').count()) === 1 &&
         (await page.locator('.cart-success .crypto-wallet__address').count()) === 3,
@@ -1538,6 +1581,10 @@ try {
     await waitForCounter(page, '01/09');
     await waitForSlide(page, af1.images[0].url);
     check(await page.locator('.pdp__mobile-bar').isVisible(), 'на мобильном видна нижняя панель карточки товара');
+    const stickyPurchase = await page.locator('.pdp-mobile-btn--buy').boundingBox();
+    check(Boolean(stickyPurchase && stickyPurchase.height >= 48), 'на мобильном есть крупная закреплённая кнопка покупки');
+    const mobileCartButton = await page.locator('.header__cart').boundingBox();
+    check(Boolean(mobileCartButton && mobileCartButton.width >= 48 && mobileCartButton.height >= 48), 'корзина в мобильной шапке имеет удобную область нажатия');
     const pdpBox = await page.locator('.pdp').boundingBox();
     check(Boolean(pdpBox) && pdpBox.x >= -1 && pdpBox.width <= 391, 'карточка товара занимает экран без горизонтального выхода');
     await assertNoOverflow(page, 'карточка товара mobile');
@@ -1600,7 +1647,7 @@ try {
 
     // Добавление в корзину и проверка, что уведомление не перекрывает нижнюю панель
     await page.locator('.pdp-size:not(:disabled)').first().click();
-    await page.locator('.pdp-add').click();
+    await page.locator('.pdp-mobile-btn--buy').click();
     const toast = page.locator('.toast').filter({ hasText: 'Товар добавлен в корзину' });
     await toast.waitFor();
     const toastBox = await toast.boundingBox();
@@ -1619,7 +1666,13 @@ try {
     check(await page.locator('.cart-item').count() === 1, 'мобильная корзина содержит добавленный товар');
     await page.locator('.cart-drawer__submit').click();
     await page.locator('#checkout-form').waitFor();
-    check(await page.locator('.cart-drawer__submit').isVisible(), 'кнопка подтверждения заказа видна на мобильном');
+    check(
+      await page.locator('.cart-drawer__submit').isVisible() &&
+        normalize(await page.locator('.cart-drawer__submit').innerText()).includes('Приобрести'),
+      'финальная кнопка «Приобрести» видна на мобильном',
+    );
+    const mobilePurchase = await page.locator('.cart-drawer__submit').boundingBox();
+    check(Boolean(mobilePurchase && mobilePurchase.height >= 58), 'кнопка «Приобрести» удобна для нажатия на mobile');
     await assertNoOverflow(page, 'оформление заказа mobile');
     await page.locator('.cart-drawer__close').click();
     await page.locator('.cart-drawer').waitFor({ state: 'detached' });

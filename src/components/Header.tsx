@@ -106,7 +106,7 @@ export function Header() {
               aria-label={`Открыть корзину, товаров: ${count}`}
               onClick={openCart}
             >
-              <ShoppingBag size={21} strokeWidth={1.8} aria-hidden="true" />
+              <ShoppingBag size={27} strokeWidth={2} aria-hidden="true" />
               {count > 0 && (
                 <span className="cart-badge" aria-hidden="true">
                   {count > 99 ? '99+' : count}

@@ -103,6 +103,7 @@ export function CartDrawer() {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const submitLockRef = useRef(false);
   const [copiedWallet, setCopiedWallet] = useState<string | null>(null);
   const copyTimerRef = useRef<number | null>(null);
 
@@ -250,7 +251,7 @@ export function CartDrawer() {
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
-    if (submitting) return;
+    if (submitLockRef.current) return;
     const nextErrors = validate();
     setErrors(nextErrors);
     setSubmitError(null);
@@ -261,6 +262,7 @@ export function CartDrawer() {
       return;
     }
 
+    submitLockRef.current = true;
     setSubmitting(true);
     try {
       const data = await api<{ order: OrderReceipt }>('/api/orders', {
@@ -307,6 +309,7 @@ export function CartDrawer() {
         setSubmitError('Не удалось оформить заказ. Попробуйте ещё раз.');
       }
     } finally {
+      submitLockRef.current = false;
       setSubmitting(false);
     }
   };
@@ -780,8 +783,9 @@ export function CartDrawer() {
             <button
               type="submit"
               form="checkout-form"
-              className="btn btn--dark btn--lg cart-drawer__submit"
+              className="btn btn--lg cart-drawer__submit cart-drawer__submit--purchase"
               disabled={submitting || items.length === 0}
+              aria-busy={submitting}
             >
               {submitting ? (
                 <>
@@ -790,7 +794,8 @@ export function CartDrawer() {
                 </>
               ) : (
                 <>
-                  Подтвердить заказ
+                  <ShoppingBag size={19} aria-hidden="true" />
+                  Приобрести
                   <span className="cart-drawer__submit-price">{formatPrice(total)}</span>
                 </>
               )}

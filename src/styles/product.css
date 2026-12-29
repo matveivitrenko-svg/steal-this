@@ -770,8 +770,17 @@
 .pdp-add {
   width: 100%;
   margin-top: 24px;
-  padding: 0 22px;
+  min-height: 66px;
+  height: auto;
+  padding: 14px 24px;
   justify-content: flex-start;
+  font-size: 16px;
+}
+
+.pdp-add:hover:not(:disabled) {
+  border-color: #c93612;
+  background: #c93612;
+  color: #fff;
 }
 
 .pdp-add__price {
@@ -1238,6 +1247,28 @@
 .cart-drawer__submit {
   width: 100%;
   margin-top: 13px;
+}
+
+.cart-drawer__submit--purchase {
+  min-height: 62px;
+  height: auto;
+  padding: 14px 20px;
+  border-color: #c93612;
+  background: #c93612;
+  color: #fff;
+  font-size: 16px;
+  box-shadow: 0 8px 20px -13px rgba(181, 46, 14, 0.9);
+}
+
+.cart-drawer__submit--purchase:hover:not(:disabled) {
+  border-color: #b52e0e;
+  background: #b52e0e;
+  color: #fff;
+  box-shadow: 0 12px 24px -12px rgba(181, 46, 14, 0.85);
+}
+
+.cart-drawer__submit--purchase:active:not(:disabled) {
+  transform: scale(0.99);
 }
 
 .cart-drawer__submit-price {
@@ -2014,6 +2045,37 @@
     color: var(--bone);
   }
 
+  .pdp-mobile-btn--buy {
+    flex: 1;
+    min-width: 0;
+    height: 52px;
+    padding: 0 12px;
+    border-color: #c93612;
+    background: #c93612;
+    color: #fff;
+    font-size: 14px;
+  }
+
+  .pdp-mobile-btn--buy:hover:not(:disabled) {
+    border-color: #b52e0e;
+    background: #b52e0e;
+    color: #fff;
+  }
+
+  .pdp-mobile-btn--buy:active:not(:disabled) {
+    transform: scale(0.98);
+  }
+
+  .pdp-mobile-btn--buy:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  .pdp-mobile-btn:focus-visible {
+    outline: 3px solid var(--ink);
+    outline-offset: 3px;
+  }
+
   .pdp-title {
     font-size: clamp(1.55rem, 6.4vw, 2.2rem);
   }
@@ -2023,7 +2085,16 @@
   }
 
   .pdp-add {
-    height: 56px;
+    min-height: 64px;
+    padding-right: 18px;
+    padding-left: 18px;
+    font-size: 15px;
+  }
+
+  .cart-drawer__submit--purchase {
+    min-height: 60px;
+    padding: 12px 16px;
+    font-size: 15px;
   }
 }
 
@@ -2042,6 +2113,18 @@
 
   .checkout-grid {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .cart-drawer__submit--purchase {
+    gap: 8px;
+    padding-right: 12px;
+    padding-left: 12px;
+    font-size: 14px;
+  }
+
+  .cart-drawer__submit-price {
+    padding-left: 8px;
+    font-size: 12.5px;
   }
 
   .pdp-stage {

@@ -555,6 +555,15 @@ export function ProductModal() {
               </button>
               <button
                 type="button"
+                className="pdp-mobile-btn pdp-mobile-btn--buy"
+                onClick={handleAdd}
+                disabled={!orderable}
+              >
+                <ShoppingBag size={18} aria-hidden="true" />
+                {orderable ? 'В корзину' : 'Нет в наличии'}
+              </button>
+              <button
+                type="button"
                 className="pdp-mobile-btn pdp-mobile-btn--round"
                 aria-label="Закрыть карточку товара"
                 onClick={close}
