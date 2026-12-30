@@ -108,7 +108,8 @@ function validateOrderRequest(raw, cfg) {
   if (!deliveryMethod) fields.deliveryMethod = 'Выберите способ доставки.';
 
   const paymentMethod =
-    customer.paymentMethod === 'crypto' || customer.paymentMethod === 'card'
+    customer.paymentMethod === 'transfer' ||
+    customer.paymentMethod === 'card'
       ? customer.paymentMethod
       : null;
   if (!paymentMethod) fields.paymentMethod = 'Выберите способ оплаты.';

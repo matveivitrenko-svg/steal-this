@@ -11,7 +11,6 @@ import {
   ArrowLeft,
   ArrowRight,
   ArrowUpRight,
-  Bitcoin,
   Check,
   Copy,
   CreditCard,
@@ -38,23 +37,12 @@ import type { DeliveryMethod, OrderReceipt, PaymentMethod } from '../types';
 
 type Step = 'cart' | 'checkout' | 'success';
 
-const CRYPTO_WALLETS = [
-  {
-    id: 'bep20',
-    network: 'Bep20',
-    address: '0xb6426dd2bbe0d73b0709732b0e1e93674a451365',
-  },
-  {
-    id: 'trc20',
-    network: 'TRC20',
-    address: 'TLVu7ZbNJJrsRxQmjF9hQhmaKBWrjbsVaw',
-  },
-  {
-    id: 'erc20',
-    network: 'Erc20',
-    address: '0xb6426dd2bbe0d73b0709732b0e1e93674a451365',
-  },
-] as const;
+const BANK_TRANSFER_CARD = {
+  number: '9112389082605562',
+  formattedNumber: '9112 3890 8260 5562',
+  holder: 'NIKITA KOVALEVSKIS',
+  expires: '12/29',
+} as const;
 
 interface CheckoutForm {
   name: string;
@@ -76,7 +64,7 @@ const EMPTY_FORM: CheckoutForm = {
   city: '',
   address: '',
   comment: '',
-  paymentMethod: 'crypto',
+  paymentMethod: 'transfer',
   consent: false,
 };
 
@@ -91,7 +79,7 @@ export function CartDrawer() {
     removeItem,
     clearCart,
   } = useCart();
-  const { shipping, refreshStore } = useStore();
+  const { refreshStore } = useStore();
   const { formatPrice, formatUsdPrice } = useCurrency();
   const navigate = useNavigate();
 
@@ -104,7 +92,7 @@ export function CartDrawer() {
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const submitLockRef = useRef(false);
-  const [copiedWallet, setCopiedWallet] = useState<string | null>(null);
+  const [copiedPaymentDetail, setCopiedPaymentDetail] = useState<string | null>(null);
   const copyTimerRef = useRef<number | null>(null);
 
   useEffect(
@@ -134,12 +122,7 @@ export function CartDrawer() {
 
   if (!isOpen) return null;
 
-  const freeFrom = shipping.freeFrom;
-  const remaining = Math.max(0, freeFrom - subtotal);
-  const progress = Math.min(100, Math.round((subtotal / freeFrom) * 100));
-  const shippingCost = subtotal >= freeFrom ? 0 : shipping.cost;
-  const total = subtotal + shippingCost;
-  const cryptoTotal = receipt?.total ?? total;
+  const total = subtotal;
 
   const updateField = <K extends keyof CheckoutForm>(key: K, value: CheckoutForm[K]) => {
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -167,10 +150,10 @@ export function CartDrawer() {
     setErrors({});
   };
 
-  const copyAddress = async (walletId: string, address: string) => {
+  const copyPaymentDetail = async (detailId: string, value: string) => {
     const fallbackCopy = () => {
       const textarea = document.createElement('textarea');
-      textarea.value = address;
+      textarea.value = value;
       textarea.setAttribute('readonly', '');
       textarea.style.position = 'fixed';
       textarea.style.opacity = '0';
@@ -185,7 +168,7 @@ export function CartDrawer() {
       let copied = false;
       if (navigator.clipboard?.writeText) {
         try {
-          await navigator.clipboard.writeText(address);
+          await navigator.clipboard.writeText(value);
           copied = true;
         } catch {
           copied = fallbackCopy();
@@ -194,44 +177,72 @@ export function CartDrawer() {
         copied = fallbackCopy();
       }
       if (!copied) throw new Error('copy failed');
-      setCopiedWallet(walletId);
+      setCopiedPaymentDetail(detailId);
       if (copyTimerRef.current) window.clearTimeout(copyTimerRef.current);
-      copyTimerRef.current = window.setTimeout(() => setCopiedWallet(null), 2000);
+      copyTimerRef.current = window.setTimeout(() => setCopiedPaymentDetail(null), 2000);
     } catch {
-      setCopiedWallet(null);
+      setCopiedPaymentDetail(null);
     }
   };
 
-  const cryptoWallets = (
-    <div className="crypto-wallets" data-testid="crypto-wallets">
-      {CRYPTO_WALLETS.map((wallet) => (
-        <div key={wallet.id} className="crypto-wallet" data-testid={`wallet-${wallet.id}`}>
-          <span className="crypto-wallet__net">{wallet.network}</span>
-          <code className="crypto-wallet__address">{wallet.address}</code>
-          <button
-            type="button"
-            className="crypto-wallet__copy"
-            onClick={() => void copyAddress(wallet.id, wallet.address)}
-            aria-label={`Скопировать адрес ${wallet.network}`}
-          >
-            {copiedWallet === wallet.id ? (
-              <Check size={15} aria-hidden="true" />
-            ) : (
-              <Copy size={15} aria-hidden="true" />
-            )}
-            {copiedWallet === wallet.id ? 'Скопировано' : 'Копировать'}
-          </button>
+  const bankTransferDetails = (amount: number, orderNumber?: string) => (
+    <div className="bank-transfer" data-testid="bank-transfer-details">
+      <div className="bank-transfer__amount">
+        <span>Итого к оплате</span>
+        <b>{formatPrice(amount)}</b>
+        <small>Сумма перевода: {formatUsdPrice(amount)}</small>
+      </div>
+      <dl className="bank-transfer__details">
+        <div className="bank-transfer__card">
+          <dt>Номер карты</dt>
+          <dd>
+            <code>{BANK_TRANSFER_CARD.formattedNumber}</code>
+            <button
+              type="button"
+              className="payment-detail__copy bank-transfer__copy"
+              onClick={() =>
+                void copyPaymentDetail('bank-card', BANK_TRANSFER_CARD.number)
+              }
+              aria-label="Скопировать номер карты"
+            >
+              {copiedPaymentDetail === 'bank-card' ? (
+                <Check size={15} aria-hidden="true" />
+              ) : (
+                <Copy size={15} aria-hidden="true" />
+              )}
+              {copiedPaymentDetail === 'bank-card' ? 'Скопировано' : 'Скопировать'}
+            </button>
+          </dd>
         </div>
-      ))}
-      <p className="crypto-wallets__note">
-        Переведите точную сумму заказа {formatUsdPrice(cryptoTotal)} в USDT в выбранной сети.
-        Отображаемые цены могут быть показаны в другой валюте. После оплаты пришлите чек менеджеру
-        в Telegram{' '}
-        <a href={TELEGRAM_MANAGER_URL} target="_blank" rel="noopener noreferrer">
-          {TELEGRAM_MANAGER_LABEL}
-        </a>
-        .
+        <div>
+          <dt>Владелец</dt>
+          <dd>{BANK_TRANSFER_CARD.holder}</dd>
+        </div>
+        <div>
+          <dt>Срок действия</dt>
+          <dd>{BANK_TRANSFER_CARD.expires}</dd>
+        </div>
+        {orderNumber && (
+          <div>
+            <dt>Номер заказа</dt>
+            <dd>{orderNumber}</dd>
+          </div>
+        )}
+      </dl>
+      <p className="bank-transfer__instruction">
+        Переведите точную сумму на карту. После оплаты отправьте чек менеджеру в Telegram
+        {orderNumber ? ` и укажите номер заказа ${orderNumber}.` : ' и укажите номер заказа из подтверждения.'}
       </p>
+      <a
+        className="pay-telegram-link bank-transfer__telegram"
+        href={TELEGRAM_MANAGER_URL}
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        <Send size={16} aria-hidden="true" />
+        Отправить чек менеджеру {TELEGRAM_MANAGER_LABEL}
+        <ArrowUpRight size={15} aria-hidden="true" />
+      </a>
     </div>
   );
 
@@ -442,25 +453,9 @@ export function CartDrawer() {
                 </ul>
 
                 <div className="cart-shipping">
-                  {remaining > 0 ? (
-                    <p>
-                      До бесплатной доставки ещё <b>{formatPrice(remaining)}</b>
-                    </p>
-                  ) : (
-                    <p>
-                      <b>Доставка по СНГ — бесплатно</b>
-                    </p>
-                  )}
-                  <div
-                    className="cart-shipping__bar"
-                    role="progressbar"
-                    aria-label="Прогресс до бесплатной доставки"
-                    aria-valuemin={0}
-                    aria-valuemax={100}
-                    aria-valuenow={progress}
-                  >
-                    <span style={{ width: `${progress}%` }} />
-                  </div>
+                  <p>
+                    <b>Бесплатная доставка в любую часть СНГ при покупке любого товара</b>
+                  </p>
                 </div>
               </>
             ))}
@@ -536,10 +531,7 @@ export function CartDrawer() {
                 <div className="checkout-note">
                   <Truck size={18} aria-hidden="true" />
                   <p>
-                    Доставка по всему СНГ — 1–14 дней.{' '}
-                    {subtotal >= freeFrom
-                      ? 'Для вашего заказа — бесплатно.'
-                      : `Стоимость доставки — ${formatPrice(shipping.cost)}, бесплатно при заказе от ${formatPrice(freeFrom)}.`}
+                    Доставка в любую часть СНГ — 1–14 дней и бесплатно при покупке любого товара.
                   </p>
                 </div>
 
@@ -599,26 +591,26 @@ export function CartDrawer() {
                   <div
                     className={cx(
                       'radio-card pay-option',
-                      form.paymentMethod === 'crypto' && 'is-active',
+                      form.paymentMethod === 'transfer' && 'is-active',
                     )}
-                    data-testid="payment-crypto"
+                    data-testid="payment-transfer"
                   >
                     <label className="pay-option__label">
                       <input
                         type="radio"
                         name="paymentMethod"
-                        value="crypto"
+                        value="transfer"
                         className="pay-option__radio"
-                        checked={form.paymentMethod === 'crypto'}
-                        onChange={() => updateField('paymentMethod', 'crypto')}
+                        checked={form.paymentMethod === 'transfer'}
+                        onChange={() => updateField('paymentMethod', 'transfer')}
                       />
-                      <Bitcoin size={20} aria-hidden="true" />
+                      <CreditCard size={20} aria-hidden="true" />
                       <span>
-                        <b>Крипта</b>
-                        <small>Bep20 · TRC20 · Erc20 — переведите на кошелёк ниже</small>
+                        <b>Оплата переводом</b>
+                        <small>Перевод на карту по реквизитам ниже</small>
                       </span>
                     </label>
-                    {form.paymentMethod === 'crypto' && cryptoWallets}
+                    {form.paymentMethod === 'transfer' && bankTransferDetails(total)}
                   </div>
 
                   <div
@@ -639,14 +631,13 @@ export function CartDrawer() {
                       />
                       <CreditCard size={20} aria-hidden="true" />
                       <span>
-                        <b>Карта, рассрочка или подарочная карта</b>
-                        <small>Оплата через менеджера в Telegram</small>
+                        <b>Оплатить другим способом</b>
+                        <small>Уточните у менеджера варианты оплаты в Telegram</small>
                       </span>
                     </label>
-                    <div className="pay-card-details" onClick={() => updateField('paymentMethod', 'card')}>
+                    <div className="pay-card-details">
                       <p>
-                        Для оплаты картой, рассрочкой или подарочной картой напишите менеджеру в
-                        Telegram:
+                        Напишите менеджеру, укажите номер заказа и уточните доступный способ оплаты.
                       </p>
                       <a
                         className="pay-telegram-link"
@@ -657,7 +648,7 @@ export function CartDrawer() {
                         onClick={() => updateField('paymentMethod', 'card')}
                       >
                         <Send size={16} aria-hidden="true" />
-                        {TELEGRAM_MANAGER_LABEL}
+                        Оплатить другим способом · {TELEGRAM_MANAGER_LABEL}
                         <ArrowUpRight size={15} aria-hidden="true" />
                       </a>
                     </div>
@@ -697,11 +688,13 @@ export function CartDrawer() {
               <p className="eyebrow">Заказ оформлен</p>
               <h3>Спасибо! Заказ {receipt.number} принят.</h3>
               <p className="cart-success__text">
-                {receipt.paymentMethod === 'card'
-                  ? 'Чтобы оплатить картой, рассрочкой или подарочной картой, напишите менеджеру в Telegram — он подтвердит заказ и пришлёт удобный способ оплаты.'
-                  : 'Переведите точную сумму заказа в криптовалюте по реквизитам ниже и пришлите чек менеджеру в Telegram. Мы свяжемся с вами, чтобы подтвердить заказ.'}
+                {receipt.paymentMethod === 'transfer'
+                  ? 'Переведите итоговую сумму по реквизитам и отправьте менеджеру чек вместе с номером заказа.'
+                  : 'Чтобы оплатить другим способом, напишите менеджеру в Telegram и сообщите номер заказа.'}
               </p>
-              {receipt.paymentMethod === 'card' ? (
+              {receipt.paymentMethod === 'transfer' ? (
+                bankTransferDetails(receipt.total, receipt.number)
+              ) : receipt.paymentMethod === 'card' ? (
                 <a
                   className="pay-telegram-link cart-success__pay-link"
                   href={TELEGRAM_MANAGER_URL}
@@ -712,9 +705,7 @@ export function CartDrawer() {
                   {TELEGRAM_MANAGER_LABEL}
                   <ArrowUpRight size={15} aria-hidden="true" />
                 </a>
-              ) : (
-                cryptoWallets
-              )}
+              ) : null}
               <dl className="cart-success__summary">
                 <div>
                   <dt>Номер заказа</dt>
@@ -747,14 +738,14 @@ export function CartDrawer() {
               <span>Товары ({formatCount(count, ['товар', 'товара', 'товаров'])})</span>
               <b>{formatPrice(subtotal)}</b>
             </div>
-            <p className="cart-total__note">Доставка рассчитывается при оформлении</p>
+            <p className="cart-total__note">Доставка: бесплатно в любую часть СНГ при покупке любого товара</p>
             <button type="button" className="btn btn--dark btn--lg cart-drawer__submit" onClick={goToCheckout}>
               Оформить заказ
               <ArrowRight size={18} aria-hidden="true" />
             </button>
             <p className="cart-secure">
               <ShieldCheck size={15} aria-hidden="true" />
-              Оплата криптой или через менеджера · возврат и обмен 1 месяц
+              Оплата переводом или через менеджера · возврат и обмен 1 месяц
             </p>
           </footer>
         )}
@@ -768,7 +759,7 @@ export function CartDrawer() {
               </div>
               <div>
                 <dt>Доставка</dt>
-                <dd>{shippingCost === 0 ? 'Бесплатно' : formatPrice(shippingCost)}</dd>
+                <dd>Бесплатно</dd>
               </div>
               <div className="checkout-summary__total">
                 <dt>Итого</dt>

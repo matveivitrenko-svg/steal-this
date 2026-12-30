@@ -5,7 +5,6 @@ import {
   TELEGRAM_CHANNEL_LABEL,
   TELEGRAM_CHANNEL_URL,
 } from '../lib/contacts';
-import { useCurrency } from '../context/CurrencyContext';
 import { Logo } from './Logo';
 
 const SERVICES = [
@@ -17,7 +16,7 @@ const SERVICES = [
   {
     n: '02',
     title: 'Доставка по СНГ — 1–14 дней',
-    text: 'Отправляем заказы во все страны СНГ. Доставка занимает от 1 до 14 дней.',
+    text: 'Отправляем заказы в любую часть СНГ за 1–14 дней. Доставка бесплатна при покупке любого товара.',
   },
   {
     n: '03',
@@ -27,7 +26,6 @@ const SERVICES = [
 ];
 
 export function ServiceStrip() {
-  const { formatPrice } = useCurrency();
   return (
     <section className="services" aria-label="Почему STEAL this.">
       <div className="container services__grid">
@@ -35,11 +33,7 @@ export function ServiceStrip() {
           <div key={item.n} className="service">
             <span className="service__num">{item.n}</span>
             <h3 className="service__title">{item.title}</h3>
-            <p className="service__text">
-              {item.n === '02'
-                ? `${item.text} Стоимость — ${formatPrice(10)}, бесплатно при заказе от ${formatPrice(100)}.`
-                : item.text}
-            </p>
+            <p className="service__text">{item.text}</p>
           </div>
         ))}
       </div>
@@ -48,7 +42,6 @@ export function ServiceStrip() {
 }
 
 export function Footer() {
-  const { formatPrice } = useCurrency();
   return (
     <footer className="footer">
       <div className="container footer__top">
@@ -85,8 +78,8 @@ export function Footer() {
         <div className="footer__col">
           <h4>Покупателям</h4>
           <Link to="/privacy">Политика конфиденциальности</Link>
-          <span>Доставка по СНГ — 1–14 дней</span>
-          <span>Доставка {formatPrice(10)} · бесплатно от {formatPrice(100)}</span>
+          <span>Доставка в любую часть СНГ — 1–14 дней</span>
+          <span>Бесплатно при покупке любого товара</span>
           <span>Возврат и обмен — 1 месяц</span>
         </div>
 

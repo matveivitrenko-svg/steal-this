@@ -45,7 +45,7 @@ export function ProductModal() {
   const { slug } = useParams<{ slug: string }>();
   const location = useLocation();
   const navigate = useNavigate();
-  const { products, shipping, loading, newestIds } = useStore();
+  const { products, loading, newestIds } = useStore();
   const { addItem, openCart } = useCart();
   const { formatPrice } = useCurrency();
   const { showToast } = useToast();
@@ -522,10 +522,7 @@ export function ProductModal() {
                   <Truck size={20} aria-hidden="true" />
                   <div>
                     <b>Доставка по СНГ — 1–14 дней</b>
-                    <span>
-                      {formatPrice(shipping.cost)}, бесплатно при заказе от{' '}
-                      {formatPrice(shipping.freeFrom)}
-                    </span>
+                    <span>Бесплатно в любую часть СНГ при покупке любого товара</span>
                   </div>
                 </li>
                 <li>

@@ -39,11 +39,11 @@ const STATUS_LABEL: Record<OrderStatus, string> = {
 };
 
 const PAYMENT_LABEL: Record<Order['paymentMethod'], string> = {
+  transfer: 'Банковский перевод',
   crypto: 'Крипта',
-  card: 'Карта, рассрочка или подарочная карта',
+  card: 'Другой способ (через менеджера)',
   instant: 'Оплата сразу',
   cash: 'При получении',
-  transfer: 'Переводом',
 };
 
 function OrderCard({

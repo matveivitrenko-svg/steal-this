@@ -123,8 +123,8 @@ export function migrate(db) {
     db.exec('ALTER TABLE order_items ADD COLUMN color TEXT');
   }
 
-  // Upgrade orders.payment_method CHECK constraint so 'crypto' and 'card' are accepted on existing DBs.
-  // Legacy values ('instant', 'cash', 'transfer') stay allowed so old orders are preserved.
+  // Upgrade orders.payment_method CHECK constraint so current payment methods are accepted.
+  // Legacy values ('instant', 'cash') stay allowed so old orders are preserved.
   const ordersTable = db
     .prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'orders'")
     .get();

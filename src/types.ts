@@ -61,8 +61,8 @@ export interface CartItem {
 }
 
 export type DeliveryMethod = 'courier';
-export type PaymentMethod = 'crypto' | 'card';
-export type LegacyPaymentMethod = 'instant' | 'cash' | 'transfer';
+export type PaymentMethod = 'transfer' | 'card';
+export type LegacyPaymentMethod = 'crypto' | 'instant' | 'cash';
 export type OrderPaymentMethod = PaymentMethod | LegacyPaymentMethod;
 export type OrderStatus = 'new' | 'confirmed' | 'shipped' | 'done' | 'cancelled';
 

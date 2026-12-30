@@ -1428,7 +1428,7 @@
   color: var(--accent);
 }
 
-/* --- Оплата: крипта или карта / рассрочка / подарочная карта --- */
+/* --- Оплата --- */
 
 .pay-option {
   display: block;
@@ -1474,51 +1474,7 @@
   min-width: 0;
 }
 
-.crypto-wallets {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin: 0 12px;
-  padding: 10px 0 12px;
-  border-top: 1px solid var(--line);
-}
-
-.crypto-wallet {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 9px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: rgba(251, 250, 247, 0.8);
-}
-
-.crypto-wallet__net {
-  padding: 3px 7px;
-  border-radius: 999px;
-  background: var(--ink);
-  color: var(--bone);
-  font-size: 10px;
-  font-weight: 750;
-  letter-spacing: 0.04em;
-  line-height: 1.4;
-  white-space: nowrap;
-}
-
-.crypto-wallet__address {
-  min-width: 0;
-  color: var(--ink);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 11px;
-  font-weight: 600;
-  line-height: 1.45;
-  overflow-wrap: anywhere;
-  word-break: break-all;
-  user-select: all;
-}
-
-.crypto-wallet__copy {
+.payment-detail__copy {
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -1535,26 +1491,13 @@
   transition: border-color 0.2s, background-color 0.2s;
 }
 
-.crypto-wallet__copy:hover {
+.payment-detail__copy:hover {
   border-color: var(--ink);
   background: var(--bone-deep);
 }
 
-.crypto-wallet__copy svg {
+.payment-detail__copy svg {
   flex-shrink: 0;
-}
-
-.crypto-wallets__note {
-  color: var(--muted);
-  font-size: 11.5px;
-  line-height: 1.5;
-}
-
-.crypto-wallets__note a {
-  color: var(--ink);
-  font-weight: 650;
-  text-decoration: underline;
-  text-underline-offset: 2px;
 }
 
 .pay-card-details {
@@ -1565,7 +1508,6 @@
   margin: 0 12px;
   padding: 10px 0 12px;
   border-top: 1px solid var(--line);
-  cursor: pointer;
 }
 
 .pay-card-details p {
@@ -1598,23 +1540,140 @@
   flex-shrink: 0;
 }
 
+.bank-transfer {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0 12px 12px;
+  padding: 13px;
+  border-top: 1px solid var(--line);
+  border-radius: 0 0 12px 12px;
+  background: rgba(251, 250, 247, 0.78);
+}
+
+.bank-transfer__amount {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 3px 12px;
+}
+
+.bank-transfer__amount span {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.bank-transfer__amount b {
+  font-size: 18px;
+  font-weight: 850;
+  text-align: right;
+}
+
+.bank-transfer__amount small {
+  grid-column: 1 / -1;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.bank-transfer__details {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  margin: 0;
+  padding: 11px 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+
+.bank-transfer__details > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+}
+
+.bank-transfer__details dt {
+  flex: 0 0 auto;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.bank-transfer__details dd {
+  min-width: 0;
+  margin: 0;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 750;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.bank-transfer__card dd {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.bank-transfer__card code {
+  color: var(--ink);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 14px;
+  letter-spacing: 0.025em;
+  white-space: nowrap;
+}
+
+.bank-transfer__copy {
+  min-height: 38px;
+}
+
+.bank-transfer__instruction {
+  color: var(--muted);
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
+.bank-transfer__telegram {
+  align-self: flex-start;
+  max-width: 100%;
+  min-height: 40px;
+  white-space: normal;
+}
+
+.bank-transfer__telegram:hover {
+  background: var(--accent-deep);
+}
+
 .cart-success__pay-link {
   align-self: center;
   margin: 0 auto 4px;
 }
 
 @media (max-width: 480px) {
-  .crypto-wallet {
-    grid-template-columns: auto minmax(0, 1fr);
+  .bank-transfer {
+    margin-right: 8px;
+    margin-left: 8px;
+    padding: 11px;
   }
 
-  .crypto-wallet__address {
-    grid-column: 1 / -1;
-    grid-row: 2;
+  .bank-transfer__card {
+    align-items: flex-start !important;
+    flex-direction: column;
+    gap: 6px !important;
   }
 
-  .crypto-wallet__copy {
-    justify-self: end;
+  .bank-transfer__card dd {
+    justify-content: space-between;
+    width: 100%;
+  }
+
+  .bank-transfer__telegram {
+    align-self: stretch;
+    justify-content: center;
+    text-align: center;
   }
 }
 

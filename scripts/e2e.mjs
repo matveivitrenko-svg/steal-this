@@ -445,13 +445,25 @@ try {
     const announceText = normalize(await page.locator('.announce').textContent());
     check(
       announceText.includes('Оригинал и реплики') &&
-        announceText.includes('Бесплатная доставка по СНГ при заказе от 100 $'),
-      'в шапке указаны оригинал и реплики и бесплатная доставка по СНГ от 100 $',
+        announceText.includes('Бесплатная доставка по всему СНГ'),
+      'в шапке указаны оригинал и реплики и бесплатная доставка по всему СНГ',
+    );
+    check(
+      normalize(await page.locator('.marquee').innerText()).includes('БЕСПЛАТНАЯ ДОСТАВКА ПО ВСЕМУ СНГ'),
+      'бегущая строка подчёркивает бесплатную доставку по всему СНГ',
+    );
+    const heroLeadText = normalize(await page.locator('.hero__lead').innerText());
+    check(
+      heroLeadText.includes('в любую часть СНГ') &&
+        heroLeadText.includes('бесплатно при покупке любого товара'),
+      'на главной указана бесплатная доставка в любую часть СНГ при покупке любого товара',
     );
     const servicesText = normalize(await page.locator('.services').textContent());
     check(
-      servicesText.includes('Доставка по СНГ — 1–14 дней') && servicesText.includes('1 месяц на возврат и обмен'),
-      'блок преимуществ показывает доставку по СНГ 1–14 дней и возврат с обменом 1 месяц',
+      servicesText.includes('Доставка по СНГ — 1–14 дней') &&
+        servicesText.includes('бесплатна при покупке любого товара') &&
+        servicesText.includes('1 месяц на возврат и обмен'),
+      'блок преимуществ указывает бесплатную доставку по СНГ и возврат с обменом 1 месяц',
     );
     check(
       announceText.includes('Доставка 1–14 дней') &&
@@ -463,7 +475,8 @@ try {
     check(
       footerText.includes('stealthissupport@gmail.com') &&
         footerText.includes('@steal1this') &&
-        footerText.includes('Доставка по СНГ — 1–14 дней') &&
+        footerText.includes('Доставка в любую часть СНГ — 1–14 дней') &&
+        footerText.includes('Бесплатно при покупке любого товара') &&
         footerText.includes('Возврат и обмен — 1 месяц'),
       'футер содержит email поддержки, Telegram-канал, доставку 1–14 дней и возврат 1 месяц',
     );
@@ -895,9 +908,17 @@ try {
       'в корзине верные товар, цвет и размер',
     );
     check(normalize(await page.locator('.cart-total').innerText()).includes('89 $'), 'стоимость корзины 89 $');
+    check(
+      normalize(await page.locator('.cart-total__note').innerText()).includes('Доставка: бесплатно'),
+      'в итогах корзины доставка явно указана как бесплатная',
+    );
     const shippingText = normalize(await page.locator('.cart-shipping').innerText());
-    check(shippingText.includes('До бесплатной доставки ещё') && shippingText.includes('11 $'), 'прогресс бесплатной доставки показывает 11 $');
-    check(await page.locator('.cart-shipping__bar').getAttribute('aria-valuenow') === '89', 'прогресс-бар доставки заполнен на 89%');
+    check(
+      shippingText.includes('Бесплатная доставка в любую часть СНГ') &&
+        shippingText.includes('при покупке любого товара'),
+      'в корзине указана бесплатная доставка в любую часть СНГ при покупке любого товара',
+    );
+    check(await page.locator('.cart-shipping__bar').count() === 0, 'прогресс-полоска порога скрыта при бесплатной доставке');
 
     // Переход к оформлению
     await page.locator('.cart-drawer__submit').click();
@@ -905,43 +926,33 @@ try {
     check(normalize(await page.locator('.cart-drawer__title').innerText()) === 'Оформление заказа', 'открывается шаг оформления заказа');
     check(
       (await page.locator('#checkout-form input[name="paymentMethod"]').count()) === 2,
-      'в оформлении два способа оплаты: крипта и карта / рассрочка / подарочная карта',
+      'в оформлении доступны перевод и альтернативная оплата через менеджера',
     );
-    const cryptoOptionText = normalize(await page.locator('[data-testid="payment-crypto"]').innerText());
+    const transferOptionText = normalize(await page.locator('[data-testid="payment-transfer"]').innerText());
     check(
-      cryptoOptionText.includes('Крипта') &&
-        cryptoOptionText.includes('Bep20') &&
-        cryptoOptionText.includes('TRC20') &&
-        cryptoOptionText.includes('Erc20'),
-      'оплата криптой показывает сети Bep20, TRC20 и Erc20',
+      transferOptionText.includes('9112 3890 8260 5562') &&
+        transferOptionText.includes('NIKITA KOVALEVSKIS') &&
+        transferOptionText.includes('12/29') &&
+        transferOptionText.includes('89 $'),
+      'банковский перевод показывает реквизиты, срок карты и сумму к оплате',
     );
-    const walletAddresses = (await page.locator('.crypto-wallet__address').allInnerTexts()).map((text) =>
-      text.trim(),
-    );
-    check(
-      walletAddresses.length === 3 &&
-        walletAddresses[0] === '0xb6426dd2bbe0d73b0709732b0e1e93674a451365' &&
-        walletAddresses[1] === 'TLVu7ZbNJJrsRxQmjF9hQhmaKBWrjbsVaw' &&
-        walletAddresses[2] === '0xb6426dd2bbe0d73b0709732b0e1e93674a451365',
-      'адреса Bep20, TRC20 и Erc20 совпадают с реквизитами',
-    );
-    check(
-      (await page.locator('.crypto-wallet__copy').count()) === 3,
-      'у каждого крипто-адреса есть кнопка копирования',
-    );
-    await page.locator('[data-testid="wallet-bep20"] .crypto-wallet__copy').click();
+    await page.locator('.bank-transfer__copy').click();
     await page.waitForFunction(() =>
-      document
-        .querySelector('[data-testid="wallet-bep20"] .crypto-wallet__copy')
-        ?.textContent?.includes('Скопировано'),
+      document.querySelector('.bank-transfer__copy')?.textContent?.includes('Скопировано'),
     );
-    check(true, 'кнопка копирования адреса показывает подтверждение «Скопировано»');
+    check(true, 'номер банковской карты копируется и показывает подтверждение');
+
+    check(
+      (await page.locator('[data-testid="payment-crypto"]').count()) === 0 &&
+        (await page.locator('#checkout-form input[name="paymentMethod"][value="crypto"]').count()) === 0,
+      'криптооплата и криптореквизиты отсутствуют в checkout',
+    );
 
     const cardOptionText = normalize(await page.locator('[data-testid="payment-card"]').innerText());
     check(
-      cardOptionText.includes('Для оплаты картой, рассрочкой или подарочной картой') &&
+      cardOptionText.includes('Оплатить другим способом') &&
         cardOptionText.includes('@steal_this_east'),
-      'второй способ оплаты предлагает карту, рассрочку или подарочную карту через @steal_this_east',
+      'альтернативный способ оплаты ведёт к менеджеру @steal_this_east',
     );
     const cardLink = page.locator('[data-testid="payment-card-link"]');
     check(
@@ -954,19 +965,18 @@ try {
     check(
       (await page
         .locator('[data-testid="payment-card"]')
-        .evaluate((el) => el.classList.contains('is-active'))) &&
-        (await page.locator('[data-testid="crypto-wallets"]').count()) === 0,
-      'выбор оплаты картой активирует второй способ и скрывает крипто-реквизиты',
+        .evaluate((el) => el.classList.contains('is-active'))),
+      'альтернативный способ оплаты выбирается через менеджера',
     );
-    await page.locator('#checkout-form input[name="paymentMethod"][value="crypto"]').check();
+    await page.locator('#checkout-form input[name="paymentMethod"][value="transfer"]').check();
     check(
-      await page.locator('[data-testid="crypto-wallets"]').isVisible(),
-      'выбор крипты возвращает реквизиты кошельков',
+      await page.locator('[data-testid="bank-transfer-details"]').isVisible(),
+      'выбор перевода снова показывает карточные реквизиты',
     );
     const summary = normalize(await page.locator('.checkout-summary').innerText());
     check(
-      summary.includes('89 $') && summary.includes('10 $') && summary.includes('99 $'),
-      'итог оформления: 89 + 10 = 99 $',
+      summary.includes('89 $') && summary.includes('Бесплатно'),
+      'итог оформления: 89 $ и бесплатная доставка',
     );
     check((await page.locator('#checkout-form input[autocomplete="address-level2"]').count()) === 1, 'для доставки запрашиваются город и адрес');
 
@@ -992,6 +1002,7 @@ try {
     await page.locator('.checkbox__box').click();
     check(await page.locator('#checkout-form input[type="checkbox"]').isChecked(), 'галочка согласия на обработку данных устанавливается');
 
+    await page.locator('#checkout-form input[name="paymentMethod"][value="transfer"]').check();
     await page.locator('.cart-drawer__submit').evaluate((button) => {
       button.click();
       button.click();
@@ -1002,14 +1013,16 @@ try {
     orderNumber = numberMatch ? numberMatch[0] : '';
     check(orderNumber === 'ST-00001', `заказ успешно оформлен, номер ${orderNumber}`);
     check(orderRequests.length === 1, 'двойное нажатие «Приобрести» отправляет ровно один заказ');
+    const successTransfer = page.locator('.cart-success [data-testid="bank-transfer-details"]');
     check(
-      (await page.locator('.cart-success [data-testid="crypto-wallets"]').count()) === 1 &&
-        (await page.locator('.cart-success .crypto-wallet__address').count()) === 3,
-      'после оформления заказа показаны реквизиты крипто-оплаты',
+      (await successTransfer.count()) === 1 &&
+        normalize(await successTransfer.innerText()).includes(orderNumber) &&
+        normalize(await successTransfer.innerText()).includes('89 $'),
+      'после оформления показаны сумма перевода и номер заказа',
     );
     const successSummary = normalize(await page.locator('.cart-success__summary').innerText());
     check(
-      successSummary.includes('89 $') && successSummary.includes('10 $') && successSummary.includes('99 $'),
+      successSummary.includes('89 $') && successSummary.includes('Бесплатно'),
       'в подтверждении заказа верные суммы',
     );
     await page.waitForFunction(() => localStorage.getItem('steal_this_cart_v2') === '[]');
@@ -1457,11 +1470,11 @@ try {
       'в заказе верные товар, цвет и размер',
     );
     check(
-      cardText.includes('99 $') && cardText.includes('10 $') && cardText.includes('Алматы'),
+      cardText.includes('89 $') && cardText.includes('Бесплатно') && cardText.includes('Алматы'),
       'в заказе верные суммы (товары, доставка, итог) и город',
     );
     check(cardText.includes('По СНГ · 1–14 дней'), 'в заказе указана доставка по СНГ 1–14 дней');
-    check(cardText.includes('Крипта'), 'в заказе указан способ оплаты «Крипта»');
+    check(cardText.includes('Банковский перевод'), 'выбранный перевод сохранён в заказе и показан в админке');
     check(normalize(await card.locator('.status-pill').innerText()) === 'Новый', 'новый заказ имеет статус «Новый»');
 
     await card.locator('select').selectOption('confirmed');

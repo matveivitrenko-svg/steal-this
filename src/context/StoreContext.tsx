@@ -21,7 +21,7 @@ interface StoreContextValue {
   refreshStore: (options?: { silent?: boolean }) => Promise<boolean>;
 }
 
-const DEFAULT_SHIPPING: ShippingConfig = { freeFrom: 100, cost: 10 };
+const DEFAULT_SHIPPING: ShippingConfig = { freeFrom: 0, cost: 0 };
 
 const StoreContext = createContext<StoreContextValue | null>(null);
 

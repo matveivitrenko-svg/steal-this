@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { Menu, Search, Send, ShoppingBag } from 'lucide-react';
 import { useCart } from '../context/CartContext';
-import { useCurrency } from '../context/CurrencyContext';
 import { TELEGRAM_CHANNEL_LABEL, TELEGRAM_CHANNEL_URL } from '../lib/contacts';
 import { cx } from '../lib/format';
 import { CurrencySwitcher } from './CurrencySwitcher';
@@ -22,7 +21,6 @@ export function Header() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const { count, openCart } = useCart();
-  const { formatPrice } = useCurrency();
   const location = useLocation();
 
   useEffect(() => {
@@ -48,7 +46,7 @@ export function Header() {
         <div className="container announce__inner">
           <span className="announce__side">Оригинал и реплики · Доставка 1–14 дней</span>
           <span className="announce__center">
-            Бесплатная доставка по СНГ при заказе от {formatPrice(100)}
+            Бесплатная доставка по всему СНГ
           </span>
           <a
             className="announce__side announce__side--right announce__link"

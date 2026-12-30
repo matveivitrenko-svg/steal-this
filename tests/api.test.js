@@ -213,7 +213,7 @@ test('health, storefront and security headers', async () => {
   assert.equal(store.status, 200);
   assert.deepEqual(store.data.products, []);
   assert.deepEqual(store.data.categories, []);
-  assert.deepEqual(store.data.shipping, { freeFrom: 100, cost: 10 });
+  assert.deepEqual(store.data.shipping, { freeFrom: 0, cost: 0 });
   assert.equal(store.headers.get('cache-control'), 'no-store');
 
   // Helmet security headers
@@ -816,7 +816,7 @@ test('editing a product: reorder, replace main photo, add and delete files', asy
   assert.equal(missingCategory.status, 404);
 });
 
-test('orders: server-side pricing, delivery rules and validation', async () => {
+test('orders: server-side pricing, free delivery and validation', async () => {
   const p1 = state.product1; // 80 $, sizes M/L
   const p2 = state.product2; // 20 $, no sizes
 
@@ -825,7 +825,7 @@ test('orders: server-side pricing, delivery rules and validation', async () => {
     phone: '+7 (700) 555-14-28',
     email: 'ivan@example.com',
     deliveryMethod: 'courier',
-    paymentMethod: 'crypto',
+    paymentMethod: 'transfer',
     city: 'Алматы',
     address: 'ул. Абая, 12, кв. 45',
     comment: 'Позвоните заранее.',
@@ -851,10 +851,10 @@ test('orders: server-side pricing, delivery rules and validation', async () => {
   assert.equal(orderA.data.order.subtotal, 180);
   assert.equal(orderA.data.order.shipping, 0);
   assert.equal(orderA.data.order.total, 180);
-  assert.equal(orderA.data.order.paymentMethod, 'crypto');
+  assert.equal(orderA.data.order.paymentMethod, 'transfer');
   assert.equal(orderA.data.order.status, 'new');
 
-  // Order B: 80 + 20 = 100 $ → free shipping starts from the threshold (inclusive); card/manager payment.
+  // Order B: delivery is free, even for this smaller order; card/manager payment.
   const orderB = await req('POST', '/api/orders', {
     json: {
       customer: { ...customer, deliveryMethod: 'courier', paymentMethod: 'card' },
@@ -871,33 +871,33 @@ test('orders: server-side pricing, delivery rules and validation', async () => {
   assert.equal(orderB.data.order.total, 100);
   assert.equal(orderB.data.order.paymentMethod, 'card');
 
-  // Order C: 80 $ → +10 $ delivery.
+  // Order C: delivery is free for every order total.
   const orderC = await req('POST', '/api/orders', {
     json: { customer, items: [{ productId: p1.id, size: 'L', color: 'Белый', quantity: 1 }] },
   });
   assert.equal(orderC.status, 201);
   assert.equal(orderC.data.order.number, 'ST-00003');
   assert.equal(orderC.data.order.subtotal, 80);
-  assert.equal(orderC.data.order.shipping, 10);
-  assert.equal(orderC.data.order.total, 90);
+  assert.equal(orderC.data.order.shipping, 0);
+  assert.equal(orderC.data.order.total, 80);
 
-  // Order D: another paid-delivery order, crypto payment.
+  // Order D: another low-subtotal order with free delivery.
   const orderD = await req('POST', '/api/orders', {
     json: {
-      customer: { ...customer, paymentMethod: 'crypto' },
+      customer: { ...customer, paymentMethod: 'card' },
       items: [{ productId: p1.id, size: 'M', color: 'Красный', quantity: 1 }],
     },
   });
   assert.equal(orderD.status, 201);
   assert.equal(orderD.data.order.number, 'ST-00004');
   assert.equal(orderD.data.order.subtotal, 80);
-  assert.equal(orderD.data.order.shipping, 10);
-  assert.equal(orderD.data.order.total, 90);
+  assert.equal(orderD.data.order.shipping, 0);
+  assert.equal(orderD.data.order.total, 80);
 
-  // Order E: product without sizes/colors ignores supplied size and color; 5×20 = 100 $ → free delivery.
+  // Order E: transfer payment is stored as a first-class method for the admin panel.
   const orderE = await req('POST', '/api/orders', {
     json: {
-      customer,
+      customer: { ...customer, paymentMethod: 'transfer' },
       items: [{ productId: p2.id, size: 'неважно', color: 'неважно', quantity: 5 }],
     },
   });
@@ -906,6 +906,7 @@ test('orders: server-side pricing, delivery rules and validation', async () => {
   assert.equal(orderE.data.order.subtotal, 100);
   assert.equal(orderE.data.order.shipping, 0);
   assert.equal(orderE.data.order.total, 100);
+  assert.equal(orderE.data.order.paymentMethod, 'transfer');
 
   const countOrders = () => db.prepare('SELECT COUNT(*) AS count FROM orders').get().count;
   assert.equal(countOrders(), 5);
@@ -947,8 +948,8 @@ test('orders: server-side pricing, delivery rules and validation', async () => {
   assert.equal(pickup.status, 422);
   assert.ok(pickup.data.fields.deliveryMethod);
 
-  // Legacy methods (instant, transfer, cash) are rejected: only crypto and card are allowed for new orders.
-  for (const legacyPayment of ['instant', 'transfer', 'cash']) {
+  // Crypto and other legacy methods are no longer accepted for new orders.
+  for (const legacyPayment of ['crypto', 'instant', 'cash']) {
     const res = await req('POST', '/api/orders', {
       json: {
         customer: { ...customer, paymentMethod: legacyPayment },
@@ -1076,7 +1077,7 @@ test('admin orders: listing, snapshots and status updates', async () => {
   assert.equal(first.address, 'ул. Абая, 12, кв. 45');
   assert.equal(first.comment, 'Позвоните заранее.');
   assert.equal(first.deliveryMethod, 'courier');
-  assert.equal(first.paymentMethod, 'crypto');
+  assert.equal(first.paymentMethod, 'transfer');
   assert.equal(first.status, 'new');
   assert.equal(first.items.length, 2);
   assert.deepEqual(
@@ -1097,18 +1098,19 @@ test('admin orders: listing, snapshots and status updates', async () => {
   const cardOrder = list.data.orders.find((order) => order.number === 'ST-00002');
   assert.equal(cardOrder.paymentMethod, 'card');
 
-  const paidDelivery = list.data.orders.find((order) => order.number === 'ST-00004');
-  assert.equal(paidDelivery.deliveryMethod, 'courier');
-  assert.equal(paidDelivery.paymentMethod, 'crypto');
-  assert.equal(paidDelivery.city, 'Алматы');
-  assert.equal(paidDelivery.subtotal, 80);
-  assert.equal(paidDelivery.shipping, 10);
-  assert.equal(paidDelivery.total, 90);
-  assert.equal(paidDelivery.items[0].color, 'Красный');
+  const freeDelivery = list.data.orders.find((order) => order.number === 'ST-00004');
+  assert.equal(freeDelivery.deliveryMethod, 'courier');
+  assert.equal(freeDelivery.paymentMethod, 'card');
+  assert.equal(freeDelivery.city, 'Алматы');
+  assert.equal(freeDelivery.subtotal, 80);
+  assert.equal(freeDelivery.shipping, 0);
+  assert.equal(freeDelivery.total, 80);
+  assert.equal(freeDelivery.items[0].color, 'Красный');
 
-  const colorIgnored = list.data.orders.find((order) => order.number === 'ST-00005');
-  assert.equal(colorIgnored.items[0].size, null);
-  assert.equal(colorIgnored.items[0].color, null);
+  const transferOrder = list.data.orders.find((order) => order.number === 'ST-00005');
+  assert.equal(transferOrder.paymentMethod, 'transfer');
+  assert.equal(transferOrder.items[0].size, null);
+  assert.equal(transferOrder.items[0].color, null);
 
   // Status updates
   const id = first.id;
