@@ -1236,9 +1236,9 @@ try {
     await page.locator('#product-sizes').fill('S, M, L');
     check(
       await page.locator('#product-material').getAttribute('maxlength') === '500' &&
-        await page.locator('#product-colors').getAttribute('maxlength') === '150' &&
+        await page.locator('#product-colors').getAttribute('maxlength') === '300' &&
         normalize(await page.locator('.media-count').innerText()).endsWith('/ 50'),
-      'форма показывает лимиты материала 500, цветов 150 и 50 фото',
+      'форма показывает лимиты материала 500, цветов 300 и 50 фото',
     );
     const stockLabels = (await page.locator('.stock-choice__option').allInnerTexts()).map((text) =>
       text.replace(/\s+/g, ' ').trim(),

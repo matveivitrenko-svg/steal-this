@@ -69,7 +69,7 @@ export function migrate(db) {
       is_popular INTEGER NOT NULL DEFAULT 0 CHECK (is_popular IN (0, 1)),
       sizes TEXT NOT NULL DEFAULT '[]',
       colors TEXT NOT NULL DEFAULT '[]',
-      colors_input TEXT NOT NULL DEFAULT '' CHECK (length(colors_input) <= 150),
+      colors_input TEXT NOT NULL DEFAULT '' CHECK (length(colors_input) <= 300),
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL
     );
@@ -133,7 +133,7 @@ export function migrate(db) {
     db.exec("ALTER TABLE products ADD COLUMN material TEXT NOT NULL DEFAULT ''");
   }
   if (!hasColumn(db, 'products', 'colors_input')) {
-    db.exec("ALTER TABLE products ADD COLUMN colors_input TEXT NOT NULL DEFAULT '' CHECK (length(colors_input) <= 150)");
+    db.exec("ALTER TABLE products ADD COLUMN colors_input TEXT NOT NULL DEFAULT '' CHECK (length(colors_input) <= 300)");
   }
   if (!hasColumn(db, 'product_images', 'color')) {
     db.exec('ALTER TABLE product_images ADD COLUMN color TEXT');
@@ -147,7 +147,7 @@ export function migrate(db) {
       const colors = JSON.parse(row.colors || '[]');
       if (!Array.isArray(colors)) continue;
       const value = colors.filter((color) => typeof color === 'string').join(', ');
-      if (value.length <= 150) updateLegacyColors.run(value, row.id);
+      if (value.length <= 300) updateLegacyColors.run(value, row.id);
     } catch {
       // Keep invalid legacy JSON unchanged; storefront serialization already has a safe fallback.
     }
@@ -258,6 +258,73 @@ export function migrate(db) {
       db.exec('PRAGMA foreign_keys = ON;');
     }
   }
+
+  // SQLite cannot alter a column CHECK constraint. Rebuild only the products
+  // table so databases created with the former 150-character limit can store 300.
+  const productsTable = db
+    .prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'products'")
+    .get();
+  if (
+    productsTable &&
+    typeof productsTable.sql === 'string' &&
+    /length\s*\(\s*colors_input\s*\)\s*<=\s*150/i.test(productsTable.sql)
+  ) {
+    db.exec('PRAGMA foreign_keys = OFF;');
+    try {
+      db.exec(`
+        BEGIN IMMEDIATE;
+        CREATE TABLE products_new (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          slug TEXT NOT NULL UNIQUE,
+          name TEXT NOT NULL,
+          price INTEGER NOT NULL CHECK (price >= 0),
+          description TEXT NOT NULL DEFAULT '',
+          material TEXT NOT NULL DEFAULT '' CHECK (length(material) <= 500),
+          category_id INTEGER NOT NULL REFERENCES categories(id) ON DELETE RESTRICT,
+          in_stock INTEGER NOT NULL DEFAULT 1 CHECK (in_stock IN (0, 1)),
+          stock_status TEXT NOT NULL DEFAULT 'in_stock'
+            CHECK (stock_status IN ('in_stock', 'on_order', 'out_of_stock')),
+          is_popular INTEGER NOT NULL DEFAULT 0 CHECK (is_popular IN (0, 1)),
+          sizes TEXT NOT NULL DEFAULT '[]',
+          colors TEXT NOT NULL DEFAULT '[]',
+          colors_input TEXT NOT NULL DEFAULT '' CHECK (length(colors_input) <= 300),
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        );
+        INSERT INTO products_new (
+          id, slug, name, price, description, material, category_id, in_stock,
+          stock_status, is_popular, sizes, colors, colors_input, created_at, updated_at
+        )
+        SELECT
+          id, slug, name, price, description, material, category_id, in_stock,
+          stock_status, is_popular, sizes, colors, colors_input, created_at, updated_at
+        FROM products;
+        DROP TABLE products;
+        ALTER TABLE products_new RENAME TO products;
+        CREATE INDEX IF NOT EXISTS idx_products_category ON products(category_id);
+        COMMIT;
+      `);
+    } catch (error) {
+      try {
+        db.exec('ROLLBACK;');
+      } catch {
+        // ignore rollback error
+      }
+      throw error;
+    } finally {
+      db.exec('PRAGMA foreign_keys = ON;');
+    }
+  }
+  db.exec(`
+    CREATE TRIGGER IF NOT EXISTS products_material_limit_insert
+    BEFORE INSERT ON products
+    WHEN length(COALESCE(NEW.material, '')) > 500
+    BEGIN SELECT RAISE(ABORT, 'material exceeds 500 characters'); END;
+    CREATE TRIGGER IF NOT EXISTS products_material_limit_update
+    BEFORE UPDATE OF material ON products
+    WHEN length(COALESCE(NEW.material, '')) > 500
+    BEGIN SELECT RAISE(ABORT, 'material exceeds 500 characters'); END;
+  `);
 }
 
 function hasColumn(db, table, column) {

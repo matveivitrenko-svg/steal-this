@@ -2,7 +2,7 @@ import { HttpError } from './errors.js';
 
 export const STOCK_STATUSES = ['in_stock', 'on_order', 'out_of_stock'];
 export const MAX_MATERIAL_LENGTH = 500;
-export const MAX_COLORS_FIELD_LENGTH = 150;
+export const MAX_COLORS_FIELD_LENGTH = 300;
 
 export function normalizeStockStatus(value) {
   return STOCK_STATUSES.includes(value) ? value : null;

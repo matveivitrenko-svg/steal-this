@@ -5,6 +5,7 @@ import {
   isOrderableStockStatus,
   normalizeStockStatus,
   stockStatusFromInput,
+  MAX_COLORS_FIELD_LENGTH,
 } from './catalog.js';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -364,7 +365,7 @@ async function seedFromSnapshot(db, cfg, snapshot, logger) {
         product.isPopular ? 1 : 0,
         JSON.stringify(Array.isArray(product.sizes) ? product.sizes : []),
         JSON.stringify(colors),
-        colorsInput.length <= 150 ? colorsInput : '',
+        colorsInput.length <= MAX_COLORS_FIELD_LENGTH ? colorsInput : '',
         createdAt,
         updatedAt,
       );

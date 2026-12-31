@@ -169,13 +169,26 @@ test('migration adds stock_status and preserves legacy in_stock values', () => {
         name TEXT NOT NULL,
         price INTEGER NOT NULL CHECK (price >= 0),
         description TEXT NOT NULL DEFAULT '',
+        material TEXT NOT NULL DEFAULT '' CHECK (length(material) <= 500),
         category_id INTEGER NOT NULL REFERENCES categories(id) ON DELETE RESTRICT,
         in_stock INTEGER NOT NULL DEFAULT 1 CHECK (in_stock IN (0, 1)),
         is_popular INTEGER NOT NULL DEFAULT 0 CHECK (is_popular IN (0, 1)),
         sizes TEXT NOT NULL DEFAULT '[]',
         colors TEXT NOT NULL DEFAULT '[]',
+        colors_input TEXT NOT NULL DEFAULT '' CHECK (length(colors_input) <= 150),
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL
+      );
+      CREATE TABLE product_images (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        product_id INTEGER NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+        filename TEXT NOT NULL,
+        card_filename TEXT NOT NULL,
+        width INTEGER NOT NULL,
+        height INTEGER NOT NULL,
+        position INTEGER NOT NULL DEFAULT 0,
+        is_main INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL
       );
     `);
     legacy.prepare('INSERT INTO categories (name, created_at) VALUES (?, ?)').run('Кроссовки', '2026-01-01');
@@ -183,7 +196,17 @@ test('migration adds stock_status and preserves legacy in_stock values', () => {
       `INSERT INTO products (slug, name, price, category_id, in_stock, created_at, updated_at)
        VALUES (?, ?, ?, ?, ?, ?, ?)`,
     );
-    insert.run('legacy-in-stock', 'В наличии', 10, 1, 1, '2026-01-01', '2026-01-01');
+    const legacyProduct = insert.run('legacy-in-stock', 'В наличии', 10, 1, 1, '2026-01-01', '2026-01-01');
+    legacy.prepare('UPDATE products SET colors_input = ? WHERE id = ?').run(
+      'x'.repeat(150),
+      Number(legacyProduct.lastInsertRowid),
+    );
+    legacy
+      .prepare(
+        `INSERT INTO product_images (product_id, filename, card_filename, width, height, position, is_main, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(Number(legacyProduct.lastInsertRowid), 'legacy.webp', 'legacy-card.webp', 300, 400, 0, 1, '2026-01-01');
     insert.run('legacy-out', 'Нет в наличии', 20, 1, 0, '2026-01-01', '2026-01-01');
 
     migrate(legacy);
@@ -203,6 +226,20 @@ test('migration adds stock_status and preserves legacy in_stock values', () => {
       legacy.prepare("SELECT COUNT(*) AS count FROM categories WHERE name = 'Кроссовки'").get().count,
       0,
     );
+    const productsSchema = legacy
+      .prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'products'")
+      .get().sql;
+    assert.match(productsSchema, /colors_input\)\s*<=\s*300/);
+    legacy
+      .prepare('UPDATE products SET colors_input = ? WHERE slug = ?')
+      .run('x'.repeat(300), 'legacy-in-stock');
+    assert.equal(
+      legacy.prepare('SELECT length(colors_input) AS length FROM products WHERE slug = ?').get('legacy-in-stock')
+        .length,
+      300,
+    );
+    assert.equal(legacy.prepare('SELECT COUNT(*) AS count FROM product_images').get().count, 1);
+    assert.deepEqual(legacy.prepare('PRAGMA foreign_key_check').all(), []);
 
     // Repeated migration is safe.
     migrate(legacy);
@@ -644,9 +681,9 @@ test('product creation validation: fields, MIME types, image references and limi
   assert.equal(badStockStatus.status, 422);
   assert.ok(badStockStatus.data.fields.stockStatus);
 
-  // The full colors input is limited to 150 characters.
+  // The full colors input is limited to 300 characters.
   const longColor = await createProduct(
-    { ...basePayload, colors: 'x'.repeat(151) },
+    { ...basePayload, colors: 'x'.repeat(301) },
     [file('ok.png', 'image/png', png)],
   );
   assert.equal(longColor.status, 422);
@@ -729,14 +766,14 @@ test('product creation validation: fields, MIME types, image references and limi
     {
       ...basePayload,
       material: 'м'.repeat(500),
-      colors: 'x'.repeat(150),
+      colors: 'x'.repeat(300),
       imageOrder: fifty.map((_, i) => `new:${i}`),
     },
     fifty,
   );
   assert.equal(atLimits.status, 201, JSON.stringify(atLimits.data));
   assert.equal(atLimits.data.product.material.length, 500);
-  assert.equal(atLimits.data.product.colors[0].length, 150);
+  assert.equal(atLimits.data.product.colors[0].length, 300);
   assert.equal(atLimits.data.product.images.length, 50);
   assert.equal((await adminReq('DELETE', `/api/admin/products/${atLimits.data.product.id}`)).status, 200);
 

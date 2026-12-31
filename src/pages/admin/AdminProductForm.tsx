@@ -278,9 +278,9 @@ export default function AdminProductForm() {
         list.findIndex((other) => other.toLocaleLowerCase('ru-RU') === color.toLocaleLowerCase('ru-RU')) ===
         index,
     );
-    if (colorsText.length > 150) errors.colors = 'Не более 150 символов суммарно.';
+    if (colorsText.length > 300) errors.colors = 'Не более 300 символов суммарно.';
     else if (colors.length > 16) errors.colors = 'Не более 16 цветов.';
-    else if (colors.some((color) => color.length > 150)) errors.colors = 'Каждый цвет — не длиннее 150 символов.';
+    else if (colors.some((color) => color.length > 300)) errors.colors = 'Каждый цвет — не длиннее 300 символов.';
 
     const hasColorAssignments = colors.length > 1 || gallery.some((item) => item.color);
     if (hasColorAssignments && colors.some((color) => !gallery.some((item) => item.color === color))) {
@@ -662,14 +662,14 @@ export default function AdminProductForm() {
                       clearFieldError('colors');
                     }}
                     placeholder="Белый, Чёрный, Красный"
-                    maxLength={150}
+                    maxLength={300}
                     aria-invalid={Boolean(fieldErrors.colors)}
                   />
                   {fieldErrors.colors ? (
                     <span className="field__error">{fieldErrors.colors}</span>
                   ) : (
                     <span className="field__hint">
-                      {colorsText.length} / 150 символов. Через запятую; покупатель выберет цвет, а фото можно
+                      {colorsText.length} / 300 символов. Через запятую; покупатель выберет цвет, а фото можно
                       связать с ним ниже.
                     </span>
                   )}
