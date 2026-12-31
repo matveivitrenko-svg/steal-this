@@ -65,8 +65,18 @@ export function ProductCard({ product, isNew = false, index = 0 }: ProductCardPr
           />
           <div className="product-card__badges">
             {isNew && stockStatus === 'in_stock' && <span className="badge badge--new">NEW</span>}
-            {stockStatus === 'on_order' && <span className="badge badge--order">Под заказ</span>}
-            {stockStatus === 'out_of_stock' && <span className="badge badge--out">Нет в наличии</span>}
+            {stockStatus !== 'in_stock' && (
+              <span
+                className={cx(
+                  'badge',
+                  'badge--stock',
+                  stockStatus === 'on_order' && 'is-order',
+                  stockStatus === 'out_of_stock' && 'is-out',
+                )}
+              >
+                {STOCK_LABELS[stockStatus]}
+              </span>
+            )}
           </div>
           {product.colors.length > 0 && (
             <div
@@ -89,16 +99,6 @@ export function ProductCard({ product, isNew = false, index = 0 }: ProductCardPr
         <div className="product-card__info">
           <div className="product-card__meta">
             <span className="product-card__cat">{product.categoryName}</span>
-            <span
-              className={cx(
-                'stock-note',
-                stockStatus === 'out_of_stock' && 'is-out',
-                stockStatus === 'on_order' && 'is-order',
-              )}
-            >
-              <i aria-hidden="true" />
-              {STOCK_LABELS[stockStatus]}
-            </span>
           </div>
           <h3 className="product-card__name">{product.name}</h3>
           <div className="product-card__price">{formatPrice(product.price)}</div>

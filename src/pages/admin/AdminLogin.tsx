@@ -169,6 +169,10 @@ export default function AdminLogin() {
             )}
           </button>
 
+          <p className="login__reset-link">
+            Уже получили одноразовую ссылку? <Link to="/admin/reset-password">Сбросить пароль</Link>
+          </p>
+
           <div className="login__meta">
             <span>
               <ShieldCheck size={15} aria-hidden="true" />

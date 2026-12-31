@@ -39,6 +39,7 @@ const STATUS_LABEL: Record<OrderStatus, string> = {
 };
 
 const PAYMENT_LABEL: Record<Order['paymentMethod'], string> = {
+  manager: 'Уточнение у менеджера в Telegram',
   transfer: 'Банковский перевод',
   crypto: 'Крипта',
   card: 'Другой способ (через менеджера)',
@@ -144,18 +145,21 @@ function OrderCard({
             Состав · {formatCount(itemsCount, ['вещь', 'вещи', 'вещей'])}
           </h3>
           <ul>
-            {order.items.map((item) => (
-              <li key={item.id}>
-                <div className="order-item__main">
-                  <span className="order-item__name">{item.productName}</span>
-                  {(item.color || item.size) && (
-                    <span className="order-item__size">
-                      {[item.color && `Цвет: ${item.color}`, item.size && `Размер: ${item.size}`]
-                        .filter(Boolean)
-                        .join(' · ')}
-                    </span>
-                  )}
-                </div>
+              {order.items.map((item) => (
+                <li key={item.id}>
+                  <div className="order-item__main">
+                    {item.image && <img className="order-item__image" src={item.image} alt="" loading="lazy" />}
+                    <div className="order-item__description">
+                      <span className="order-item__name">{item.productName}</span>
+                      {(item.color || item.size) && (
+                        <span className="order-item__size">
+                          {[item.color && `Цвет: ${item.color}`, item.size && `Размер: ${item.size}`]
+                            .filter(Boolean)
+                            .join(' · ')}
+                        </span>
+                      )}
+                    </div>
+                  </div>
                 <span className="order-item__qty">
                   {item.quantity} × {formatPrice(item.price)}
                 </span>

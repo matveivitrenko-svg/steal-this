@@ -1,11 +1,11 @@
 import bcrypt from 'bcryptjs';
 import { loadConfig } from '../server/config.js';
 import { openDatabase } from '../server/db.js';
-import { ensureAdmin, destroyAllSessions } from '../server/auth.js';
+import { ensureAdmin, destroyAllSessions, validatePassword } from '../server/auth.js';
 
 const password = process.argv[2] || process.env.ADMIN_PASSWORD || '';
-if (!password || password.length < 8) {
-  console.error('Использование: npm run admin:password -- "новый пароль (минимум 8 символов)" [логин]');
+if (!validatePassword(password)) {
+  console.error('Использование: npm run admin:password -- "новый пароль (минимум 12 символов)" [логин]');
   process.exit(1);
 }
 

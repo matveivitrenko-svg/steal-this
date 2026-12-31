@@ -12,6 +12,7 @@ export interface ProductImage {
   width: number;
   height: number;
   isMain: boolean;
+  color: string | null;
 }
 
 export type StockStatus = 'in_stock' | 'on_order' | 'out_of_stock';
@@ -55,14 +56,15 @@ export interface CartItem {
   name: string;
   price: number;
   image: string;
+  imageId?: number | null;
   size: string | null;
   color: string | null;
   quantity: number;
 }
 
 export type DeliveryMethod = 'courier';
-export type PaymentMethod = 'transfer' | 'card';
-export type LegacyPaymentMethod = 'crypto' | 'instant' | 'cash';
+export type PaymentMethod = 'manager';
+export type LegacyPaymentMethod = 'transfer' | 'card' | 'crypto' | 'instant' | 'cash';
 export type OrderPaymentMethod = PaymentMethod | LegacyPaymentMethod;
 export type OrderStatus = 'new' | 'confirmed' | 'shipped' | 'done' | 'cancelled';
 
@@ -72,6 +74,8 @@ export interface OrderItem {
   productName: string;
   size: string | null;
   color: string | null;
+  imageId: number | null;
+  image: string;
   price: number;
   quantity: number;
 }

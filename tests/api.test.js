@@ -8,10 +8,10 @@ import { DatabaseSync } from 'node:sqlite';
 import sharp from 'sharp';
 import { loadConfig } from '../server/config.js';
 import { migrate, openDatabase } from '../server/db.js';
-import { ensureAdmin } from '../server/auth.js';
+import { createPasswordResetToken, ensureAdmin } from '../server/auth.js';
 import { createApp } from '../server/app.js';
 
-const ADMIN_PASSWORD = 'Test-password-123!';
+let ADMIN_PASSWORD = 'Test-password-123!';
 
 let tmpDir;
 let db;
@@ -195,12 +195,47 @@ test('migration adds stock_status and preserves legacy in_stock values', () => {
       { slug: 'legacy-in-stock', in_stock: 1, stock_status: 'in_stock', material: '' },
       { slug: 'legacy-out', in_stock: 0, stock_status: 'out_of_stock', material: '' },
     ]);
+    assert.equal(
+      legacy.prepare("SELECT COUNT(*) AS count FROM categories WHERE name = 'Обувь'").get().count,
+      1,
+    );
+    assert.equal(
+      legacy.prepare("SELECT COUNT(*) AS count FROM categories WHERE name = 'Кроссовки'").get().count,
+      0,
+    );
 
     // Repeated migration is safe.
     migrate(legacy);
   } finally {
     legacy.close();
   }
+});
+
+test('security-sensitive configuration rejects public data paths and unsafe production cookies', () => {
+  const baseConfig = loadConfig();
+  assert.throws(
+    () =>
+      loadConfig({
+        dbPath: path.join(baseConfig.distDir, 'store.db'),
+      }),
+    /DATABASE_PATH.*вне dist/,
+  );
+  assert.throws(
+    () =>
+      loadConfig({
+        uploadDir: path.join(baseConfig.distDir, 'uploads'),
+      }),
+    /UPLOAD_DIR.*вне dist/,
+  );
+  assert.throws(
+    () =>
+      loadConfig({
+        nodeEnv: 'production',
+        cookieSecure: 'false',
+      }),
+    /COOKIE_SECURE=false/,
+  );
+  assert.equal(loadConfig({ nodeEnv: 'production', cookieSecure: undefined }).cookieSecure, 'true');
 });
 
 test('health, storefront and security headers', async () => {
@@ -212,7 +247,7 @@ test('health, storefront and security headers', async () => {
   const store = await req('GET', '/api/storefront');
   assert.equal(store.status, 200);
   assert.deepEqual(store.data.products, []);
-  assert.deepEqual(store.data.categories, []);
+  assert.equal(store.data.categories.length, 8);
   assert.deepEqual(store.data.shipping, { freeFrom: 0, cost: 0 });
   assert.equal(store.headers.get('cache-control'), 'no-store');
 
@@ -319,23 +354,81 @@ test('admin API is protected: auth, session hashing and CSRF header', async () =
   assert.deepEqual(withHeader.data.products, []);
 });
 
+test('one-time password reset tokens are hashed, expire, and revoke sessions', async () => {
+  const adminId = db.prepare('SELECT id FROM admins WHERE username = ?').get('admin').id;
+  const { token } = createPasswordResetToken(db, adminId);
+  const stored = db.prepare('SELECT token_hash FROM password_reset_tokens WHERE admin_id = ?').get(adminId);
+  assert.notEqual(stored.token_hash, token);
+  assert.match(stored.token_hash, /^[a-f0-9]{64}$/);
+
+  const noCsrf = await req('POST', '/api/auth/reset-password', {
+    json: { token, password: 'a-new-password-that-is-long-enough' },
+  });
+  assert.equal(noCsrf.status, 403);
+
+  const weak = await req('POST', '/api/auth/reset-password', {
+    json: { token, password: 'too-short' },
+    xrw: true,
+  });
+  assert.equal(weak.status, 422);
+
+  const oldCookie = adminCookie;
+  const newPassword = 'A-new-unique-password-2026!';
+  const reset = await req('POST', '/api/auth/reset-password', {
+    json: { token, password: newPassword },
+    xrw: true,
+  });
+  assert.equal(reset.status, 200);
+  assert.equal(db.prepare('SELECT COUNT(*) AS count FROM password_reset_tokens').get().count, 0);
+  assert.equal((await req('GET', '/api/admin/products', { cookie: oldCookie })).status, 401);
+
+  const replay = await req('POST', '/api/auth/reset-password', {
+    json: { token, password: 'Another-new-password-2026!' },
+    xrw: true,
+  });
+  assert.equal(replay.status, 400);
+
+  const oldLogin = await req('POST', '/api/auth/login', {
+    json: { username: 'admin', password: ADMIN_PASSWORD },
+  });
+  assert.equal(oldLogin.status, 401);
+  const newLogin = await req('POST', '/api/auth/login', {
+    json: { username: 'admin', password: newPassword },
+  });
+  assert.equal(newLogin.status, 200);
+  ADMIN_PASSWORD = newPassword;
+  adminCookie = newLogin.setCookies[0].split(';')[0];
+
+  const expired = createPasswordResetToken(db, adminId);
+  db.prepare('UPDATE password_reset_tokens SET expires_at = ?').run(
+    new Date(Date.now() - 1000).toISOString(),
+  );
+  const expiredAttempt = await req('POST', '/api/auth/reset-password', {
+    json: { token: expired.token, password: 'Expired-reset-password-2026!' },
+    xrw: true,
+  });
+  assert.equal(expiredAttempt.status, 400);
+});
+
 test('categories: create, rename, duplicates and validation', async () => {
-  const shoes = await adminReq('POST', '/api/admin/categories', { json: { name: '  Кроссовки  ' } });
-  assert.equal(shoes.status, 201);
-  assert.equal(shoes.data.category.name, 'Кроссовки');
-  assert.equal(shoes.data.category.productCount, 0);
-  state.shoes = shoes.data.category;
-
-  const clothes = await adminReq('POST', '/api/admin/categories', { json: { name: 'Одежда' } });
-  assert.equal(clothes.status, 201);
-  state.clothes = clothes.data.category;
-
-  const accessories = await adminReq('POST', '/api/admin/categories', { json: { name: 'Аксессуары' } });
-  assert.equal(accessories.status, 201);
-  state.accessories = accessories.data.category;
+  const initial = await adminReq('GET', '/api/admin/categories');
+  assert.equal(initial.status, 200);
+  const requiredNames = [
+    'Обувь',
+    'Головные уборы',
+    'Верхняя одежда',
+    'Нижняя одежда',
+    'Носки',
+    'Сумки',
+  ];
+  assert.ok(requiredNames.every((name) => initial.data.categories.some((category) => category.name === name)));
+  assert.equal(initial.data.categories.some((category) => category.name === 'Кроссовки'), false);
+  state.shoes = initial.data.categories.find((category) => category.name === 'Обувь');
+  state.clothes = initial.data.categories.find((category) => category.name === 'Одежда');
+  state.accessories = initial.data.categories.find((category) => category.name === 'Аксессуары');
 
   // Duplicate regardless of case (Cyrillic-aware)
-  const dup = await adminReq('POST', '/api/admin/categories', { json: { name: 'кроссовки' } });
+  const dup = await adminReq('POST', '/api/admin/categories', { json: { name: 'обувь' } });
   assert.equal(dup.status, 409);
   assert.ok(dup.data.fields.name);
 
@@ -349,15 +442,16 @@ test('categories: create, rename, duplicates and validation', async () => {
   const missing = await adminReq('POST', '/api/admin/categories', { json: {} });
   assert.equal(missing.status, 422);
 
-  const rename = await adminReq('PUT', `/api/admin/categories/${state.clothes.id}`, {
-    json: { name: 'Одежда и аксессуары' },
+  const custom = await adminReq('POST', '/api/admin/categories', { json: { name: 'Тестовая категория' } });
+  assert.equal(custom.status, 201);
+  const rename = await adminReq('PUT', `/api/admin/categories/${custom.data.category.id}`, {
+    json: { name: 'Тестовая категория новая' },
   });
   assert.equal(rename.status, 200);
-  assert.equal(rename.data.category.name, 'Одежда и аксессуары');
-  state.clothes = rename.data.category;
+  assert.equal(rename.data.category.name, 'Тестовая категория новая');
 
-  const renameDup = await adminReq('PUT', `/api/admin/categories/${state.clothes.id}`, {
-    json: { name: 'КРОССОВКИ' },
+  const renameDup = await adminReq('PUT', `/api/admin/categories/${custom.data.category.id}`, {
+    json: { name: 'ОБУВЬ' },
   });
   assert.equal(renameDup.status, 409);
 
@@ -369,10 +463,11 @@ test('categories: create, rename, duplicates and validation', async () => {
 
   const list = await adminReq('GET', '/api/admin/categories');
   assert.equal(list.status, 200);
-  assert.equal(list.data.categories.length, 3);
+  assert.equal(list.data.categories.length, 9);
 
   const publicStore = await req('GET', '/api/storefront');
-  assert.equal(publicStore.data.categories.length, 3);
+  assert.equal(publicStore.data.categories.length, 9);
+  assert.equal((await adminReq('DELETE', `/api/admin/categories/${custom.data.category.id}`)).status, 200);
 });
 
 test('creating a product: upload, order, main photo selection and file storage', async () => {
@@ -393,6 +488,7 @@ test('creating a product: upload, order, main photo selection and file storage',
     // Deliberately different from upload order; green (new:0) is the main photo.
     imageOrder: ['new:2', 'new:0', 'new:1'],
     mainRef: 'new:0',
+    imageColors: ['Белый', 'Чёрный', 'Красный'],
   };
   const files = [
     file('фото с пробелом.png', 'image/png', green),
@@ -409,7 +505,7 @@ test('creating a product: upload, order, main photo selection and file storage',
   assert.equal(product.price, 100);
   assert.equal(product.material, '100% хлопок');
   assert.equal(product.categoryId, state.shoes.id);
-  assert.equal(product.categoryName, 'Кроссовки');
+  assert.equal(product.categoryName, 'Обувь');
   assert.equal(product.inStock, true);
   assert.equal(product.stockStatus, 'in_stock');
   assert.equal(product.isPopular, true);
@@ -417,6 +513,7 @@ test('creating a product: upload, order, main photo selection and file storage',
   assert.deepEqual(product.colors, ['Чёрный', 'Белый', 'Красный']);
   assert.match(product.slug, /^[a-z0-9-]+$/);
   assert.equal(product.images.length, 3);
+  assert.deepEqual(product.images.map((image) => image.color), ['Белый', 'Чёрный', 'Красный']);
 
   // Image order follows imageOrder (blue, green, red) and the main photo is green.
   assert.deepEqual(
@@ -516,7 +613,7 @@ test('product creation validation: fields, MIME types, image references and limi
       name: 'A',
       price: 0,
       description: 'x'.repeat(3001),
-      material: 'x'.repeat(161),
+      material: 'x'.repeat(501),
       categoryId: 999999,
       sizes: Array.from({ length: 25 }, (_, i) => `S${i}`).join(','),
       colors: Array.from({ length: 17 }, (_, i) => `Цвет ${i}`).join(','),
@@ -547,13 +644,24 @@ test('product creation validation: fields, MIME types, image references and limi
   assert.equal(badStockStatus.status, 422);
   assert.ok(badStockStatus.data.fields.stockStatus);
 
-  // Color names are limited in length
+  // The full colors input is limited to 150 characters.
   const longColor = await createProduct(
-    { ...basePayload, colors: 'Очень длинное название цвета больше тридцати двух символов' },
+    { ...basePayload, colors: 'x'.repeat(151) },
     [file('ok.png', 'image/png', png)],
   );
   assert.equal(longColor.status, 422);
   assert.ok(longColor.data.fields.colors);
+
+  const missingColorPhoto = await createProduct(
+    {
+      ...basePayload,
+      colors: 'Красный, Синий',
+      imageColors: ['Красный'],
+    },
+    [file('ok.png', 'image/png', png)],
+  );
+  assert.equal(missingColorPhoto.status, 422);
+  assert.ok(missingColorPhoto.data.fields.images);
 
   // Unsupported declared MIME type
   const badMime = await createProduct(basePayload, [file('note.txt', 'text/plain', Buffer.from('hello'))]);
@@ -599,16 +707,32 @@ test('product creation validation: fields, MIME types, image references and limi
   ]);
   assert.equal(badRef.status, 400);
 
-  // More than 12 files in one request
-  const thirteen = Array.from({ length: 13 }, (_, i) => file(`p${i}.png`, 'image/png', png));
+  // More than 50 files in one request
+  const fiftyOne = Array.from({ length: 51 }, (_, i) => file(`p${i}.png`, 'image/png', png));
   const tooMany = await createProduct(
     {
       ...basePayload,
-      imageOrder: thirteen.map((_, i) => `new:${i}`),
+      imageOrder: fiftyOne.map((_, i) => `new:${i}`),
     },
-    thirteen,
+    fiftyOne,
   );
   assert.equal(tooMany.status, 400);
+
+  const fifty = Array.from({ length: 50 }, (_, i) => file(`valid-${i}.png`, 'image/png', png));
+  const atLimits = await createProduct(
+    {
+      ...basePayload,
+      material: 'м'.repeat(500),
+      colors: 'x'.repeat(150),
+      imageOrder: fifty.map((_, i) => `new:${i}`),
+    },
+    fifty,
+  );
+  assert.equal(atLimits.status, 201, JSON.stringify(atLimits.data));
+  assert.equal(atLimits.data.product.material.length, 500);
+  assert.equal(atLimits.data.product.colors[0].length, 150);
+  assert.equal(atLimits.data.product.images.length, 50);
+  assert.equal((await adminReq('DELETE', `/api/admin/products/${atLimits.data.product.id}`)).status, 200);
 
   // Failed uploads must not leave files behind or create products.
   assert.deepEqual(await uploadFiles(), filesBefore);
@@ -636,6 +760,7 @@ test('editing a product: reorder, replace main photo, add and delete files', asy
     // Keep red and blue, drop green (old main), add a new photo; red becomes main.
     imageOrder: [`existing:${imgRed.id}`, 'new:0', `existing:${imgBlue.id}`],
     mainRef: `existing:${imgRed.id}`,
+    imageColors: ['Красный', 'Красный', 'Белый'],
   };
 
   const res = await adminReq('PUT', `/api/admin/products/${p1.id}`, {
@@ -649,7 +774,7 @@ test('editing a product: reorder, replace main photo, add and delete files', asy
   assert.equal(updated.price, 80);
   assert.equal(updated.material, 'Мягкий флис');
   assert.equal(updated.categoryId, state.clothes.id);
-  assert.equal(updated.categoryName, 'Одежда и аксессуары');
+  assert.equal(updated.categoryName, 'Одежда');
   assert.deepEqual(updated.sizes, ['M', 'L']);
   assert.deepEqual(updated.colors, ['Белый', 'Красный']);
   assert.equal(updated.isPopular, false);
@@ -825,7 +950,7 @@ test('orders: server-side pricing, free delivery and validation', async () => {
     phone: '+7 (700) 555-14-28',
     email: 'ivan@example.com',
     deliveryMethod: 'courier',
-    paymentMethod: 'transfer',
+    paymentMethod: 'manager',
     city: 'Алматы',
     address: 'ул. Абая, 12, кв. 45',
     comment: 'Позвоните заранее.',
@@ -838,7 +963,7 @@ test('orders: server-side pricing, free delivery and validation', async () => {
     json: {
       customer,
       items: [
-        { productId: p1.id, size: 'M', color: 'Белый', quantity: 2, price: 1 },
+        { productId: p1.id, size: 'M', color: 'Белый', imageId: p1.images[2].id, quantity: 2, price: 1 },
         { productId: p2.id, size: 'XL', quantity: 1, price: 1 },
       ],
       subtotal: 1,
@@ -851,15 +976,15 @@ test('orders: server-side pricing, free delivery and validation', async () => {
   assert.equal(orderA.data.order.subtotal, 180);
   assert.equal(orderA.data.order.shipping, 0);
   assert.equal(orderA.data.order.total, 180);
-  assert.equal(orderA.data.order.paymentMethod, 'transfer');
+  assert.equal(orderA.data.order.paymentMethod, 'manager');
   assert.equal(orderA.data.order.status, 'new');
 
-  // Order B: delivery is free, even for this smaller order; card/manager payment.
+  // Order B: delivery is free, even for this smaller order; manager payment.
   const orderB = await req('POST', '/api/orders', {
     json: {
-      customer: { ...customer, deliveryMethod: 'courier', paymentMethod: 'card' },
+      customer: { ...customer, deliveryMethod: 'courier', paymentMethod: 'manager' },
       items: [
-        { productId: p1.id, size: 'L', color: 'Красный', quantity: 1 },
+        { productId: p1.id, size: 'L', color: 'Красный', imageId: p1.images[0].id, quantity: 1 },
         { productId: p2.id, quantity: 1 },
       ],
     },
@@ -869,11 +994,14 @@ test('orders: server-side pricing, free delivery and validation', async () => {
   assert.equal(orderB.data.order.subtotal, 100);
   assert.equal(orderB.data.order.shipping, 0);
   assert.equal(orderB.data.order.total, 100);
-  assert.equal(orderB.data.order.paymentMethod, 'card');
+  assert.equal(orderB.data.order.paymentMethod, 'manager');
 
   // Order C: delivery is free for every order total.
   const orderC = await req('POST', '/api/orders', {
-    json: { customer, items: [{ productId: p1.id, size: 'L', color: 'Белый', quantity: 1 }] },
+    json: {
+      customer,
+      items: [{ productId: p1.id, size: 'L', color: 'Белый', imageId: p1.images[2].id, quantity: 1 }],
+    },
   });
   assert.equal(orderC.status, 201);
   assert.equal(orderC.data.order.number, 'ST-00003');
@@ -884,8 +1012,8 @@ test('orders: server-side pricing, free delivery and validation', async () => {
   // Order D: another low-subtotal order with free delivery.
   const orderD = await req('POST', '/api/orders', {
     json: {
-      customer: { ...customer, paymentMethod: 'card' },
-      items: [{ productId: p1.id, size: 'M', color: 'Красный', quantity: 1 }],
+      customer: { ...customer, paymentMethod: 'manager' },
+      items: [{ productId: p1.id, size: 'M', color: 'Красный', imageId: p1.images[0].id, quantity: 1 }],
     },
   });
   assert.equal(orderD.status, 201);
@@ -894,10 +1022,10 @@ test('orders: server-side pricing, free delivery and validation', async () => {
   assert.equal(orderD.data.order.shipping, 0);
   assert.equal(orderD.data.order.total, 80);
 
-  // Order E: transfer payment is stored as a first-class method for the admin panel.
+  // Manager follow-up is the sole payment method for new orders.
   const orderE = await req('POST', '/api/orders', {
     json: {
-      customer: { ...customer, paymentMethod: 'transfer' },
+      customer: { ...customer, paymentMethod: 'manager' },
       items: [{ productId: p2.id, size: 'неважно', color: 'неважно', quantity: 5 }],
     },
   });
@@ -906,7 +1034,7 @@ test('orders: server-side pricing, free delivery and validation', async () => {
   assert.equal(orderE.data.order.subtotal, 100);
   assert.equal(orderE.data.order.shipping, 0);
   assert.equal(orderE.data.order.total, 100);
-  assert.equal(orderE.data.order.paymentMethod, 'transfer');
+  assert.equal(orderE.data.order.paymentMethod, 'manager');
 
   const countOrders = () => db.prepare('SELECT COUNT(*) AS count FROM orders').get().count;
   assert.equal(countOrders(), 5);
@@ -948,8 +1076,8 @@ test('orders: server-side pricing, free delivery and validation', async () => {
   assert.equal(pickup.status, 422);
   assert.ok(pickup.data.fields.deliveryMethod);
 
-  // Crypto and other legacy methods are no longer accepted for new orders.
-  for (const legacyPayment of ['crypto', 'instant', 'cash']) {
+  // Card transfers and older methods are no longer accepted for new orders.
+  for (const legacyPayment of ['transfer', 'card', 'crypto', 'instant', 'cash']) {
     const res = await req('POST', '/api/orders', {
       json: {
         customer: { ...customer, paymentMethod: legacyPayment },
@@ -996,6 +1124,24 @@ test('orders: server-side pricing, free delivery and validation', async () => {
   });
   assert.equal(missingSize.status, 422);
   assert.ok(missingSize.data.fields['items.0.size']);
+
+  const mismatchedImage = await req('POST', '/api/orders', {
+    json: {
+      customer,
+      items: [{ productId: p1.id, size: 'M', color: 'Белый', imageId: p1.images[0].id, quantity: 1 }],
+    },
+  });
+  assert.equal(mismatchedImage.status, 422);
+  assert.ok(mismatchedImage.data.fields['items.0.imageId']);
+
+  const missingVariantImage = await req('POST', '/api/orders', {
+    json: {
+      customer,
+      items: [{ productId: p1.id, size: 'M', color: 'Белый', quantity: 1 }],
+    },
+  });
+  assert.equal(missingVariantImage.status, 422);
+  assert.ok(missingVariantImage.data.fields['items.0.imageId']);
 
   const wrongColor = await req('POST', '/api/orders', {
     json: { customer, items: [{ productId: p1.id, size: 'M', color: 'Зелёный', quantity: 1 }] },
@@ -1077,7 +1223,7 @@ test('admin orders: listing, snapshots and status updates', async () => {
   assert.equal(first.address, 'ул. Абая, 12, кв. 45');
   assert.equal(first.comment, 'Позвоните заранее.');
   assert.equal(first.deliveryMethod, 'courier');
-  assert.equal(first.paymentMethod, 'transfer');
+  assert.equal(first.paymentMethod, 'manager');
   assert.equal(first.status, 'new');
   assert.equal(first.items.length, 2);
   assert.deepEqual(
@@ -1085,22 +1231,24 @@ test('admin orders: listing, snapshots and status updates', async () => {
       productName: item.productName,
       size: item.size,
       color: item.color,
+      imageId: item.imageId,
+      image: item.image,
       price: item.price,
       quantity: item.quantity,
     })),
     [
-      { productName: state.product1.name, size: 'M', color: 'Белый', price: 80, quantity: 2 },
-      { productName: state.product2.name, size: null, color: null, price: 20, quantity: 1 },
+      { productName: state.product1.name, size: 'M', color: 'Белый', imageId: state.product1.images[2].id, image: state.product1.images[2].cardUrl, price: 80, quantity: 2 },
+      { productName: state.product2.name, size: null, color: null, imageId: null, image: '', price: 20, quantity: 1 },
     ],
   );
   assert.ok(first.createdAt && !Number.isNaN(Date.parse(first.createdAt)));
 
   const cardOrder = list.data.orders.find((order) => order.number === 'ST-00002');
-  assert.equal(cardOrder.paymentMethod, 'card');
+  assert.equal(cardOrder.paymentMethod, 'manager');
 
   const freeDelivery = list.data.orders.find((order) => order.number === 'ST-00004');
   assert.equal(freeDelivery.deliveryMethod, 'courier');
-  assert.equal(freeDelivery.paymentMethod, 'card');
+  assert.equal(freeDelivery.paymentMethod, 'manager');
   assert.equal(freeDelivery.city, 'Алматы');
   assert.equal(freeDelivery.subtotal, 80);
   assert.equal(freeDelivery.shipping, 0);
@@ -1108,7 +1256,7 @@ test('admin orders: listing, snapshots and status updates', async () => {
   assert.equal(freeDelivery.items[0].color, 'Красный');
 
   const transferOrder = list.data.orders.find((order) => order.number === 'ST-00005');
-  assert.equal(transferOrder.paymentMethod, 'transfer');
+  assert.equal(transferOrder.paymentMethod, 'manager');
   assert.equal(transferOrder.items[0].size, null);
   assert.equal(transferOrder.items[0].color, null);
 
@@ -1160,21 +1308,28 @@ test('deleting products cleans files, keeps order history; empty categories can 
   );
   assert.equal((await req('GET', `/api/products/${p1.slug}`)).status, 404);
 
+  const retainedOrderImages = new Set([p1.images[0].cardUrl, p1.images[2].cardUrl]);
   for (const url of visibleP1Files) {
-    assert.equal((await fetchUpload(url)).status, 404, `${url} should be removed`);
+    assert.equal(
+      (await fetchUpload(url)).status,
+      retainedOrderImages.has(url) ? 200 : 404,
+      `${url} should ${retainedOrderImages.has(url) ? 'remain for order history' : 'be removed'}`,
+    );
   }
   for (const url of visibleP2Files) {
     assert.equal((await fetchUpload(url)).status, 200, `${url} should remain`);
   }
-  assert.equal((await uploadFiles()).length, 2);
+  assert.equal((await uploadFiles()).length, 4, 'card photos referenced by orders remain available');
 
   // Orders keep their historical item snapshots.
   const orders = await adminReq('GET', '/api/admin/orders');
   assert.equal(orders.data.orders.length, 5);
   const st1 = orders.data.orders.find((order) => order.number === 'ST-00001');
+  assert.equal(st1.items[0].image, p1.images[2].cardUrl);
   assert.equal(st1.items[0].productId, p1.id);
   assert.equal(st1.items[0].productName, 'Тестовый Кроссовок 2');
   assert.equal(st1.items[0].color, 'Белый');
+  assert.equal((await fetchUpload(st1.items[0].image)).status, 200);
   assert.equal(st1.items[0].price, 80);
   assert.equal(st1.total, 180);
 
@@ -1186,17 +1341,17 @@ test('deleting products cleans files, keeps order history; empty categories can 
   const categories = await adminReq('GET', '/api/admin/categories');
   assert.deepEqual(
     categories.data.categories.map((category) => category.name),
-    ['Кроссовки'],
+    ['Верхняя одежда', 'Головные уборы', 'Нижняя одежда', 'Носки', 'Обувь', 'Сумки'],
   );
-  assert.equal(categories.data.categories[0].productCount, 1);
+  assert.equal(categories.data.categories.find((category) => category.name === 'Обувь').productCount, 1);
 
-  // Deleting the last product removes its files; uploads directory becomes empty.
+  // Deleting the last product removes its files while preserving order photos.
   const del2 = await adminReq('DELETE', `/api/admin/products/${p2.id}`);
   assert.equal(del2.status, 200);
   for (const url of visibleP2Files) {
     assert.equal((await fetchUpload(url)).status, 404);
   }
-  assert.equal((await uploadFiles()).length, 0);
+  assert.equal((await uploadFiles()).length, 2, 'historical order photos remain available after product removal');
   assert.equal((await req('GET', '/api/storefront')).data.products.length, 0);
 });
 

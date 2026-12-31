@@ -182,7 +182,7 @@ export default function HomePage() {
                   Смотреть каталог
                   <ArrowUpRight size={19} aria-hidden="true" />
                 </Link>
-                <Link to="/#new" className="btn btn--ghost btn--lg">
+                <Link to="/#new" className="hero__new-link">
                   Новинки
                   <ArrowDown size={18} aria-hidden="true" />
                 </Link>

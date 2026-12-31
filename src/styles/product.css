@@ -27,7 +27,7 @@
   height: min(880px, calc(100dvh - 48px));
   overflow: hidden;
   border-radius: 28px;
-  background: var(--bone);
+  background: var(--bg-cream);
   box-shadow: 0 50px 110px -34px rgba(0, 0, 0, 0.72);
   outline: none;
   animation: popIn 0.36s var(--ease-out) both;
@@ -47,7 +47,7 @@
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  background: #d8d5ce;
+  background: var(--card-surface);
 }
 
 .pdp-stage {
@@ -58,7 +58,7 @@
   flex: 1;
   min-height: 0;
   overflow: hidden;
-  background: #d3d0c9;
+  background: var(--card-surface);
   cursor: grab;
   touch-action: pan-y;
   user-select: none;
@@ -156,6 +156,7 @@
   max-width: none;
   max-height: none;
   object-fit: contain;
+  mix-blend-mode: multiply;
   opacity: 0;
   transition: opacity 0.28s ease;
   user-select: none;
@@ -192,7 +193,7 @@
   padding: 0 12px;
   border-radius: 999px;
   background: rgba(17, 17, 16, 0.74);
-  color: rgba(243, 241, 235, 0.72);
+  color: color-mix(in srgb, var(--bg-cream) 72%, transparent);
   font-size: 11px;
   font-weight: 650;
   letter-spacing: 0.05em;
@@ -219,7 +220,7 @@
   border: 0;
   border-radius: 50%;
   background: rgba(251, 250, 247, 0.9);
-  color: var(--ink);
+  color: var(--ink-primary);
   box-shadow: 0 10px 26px -8px rgba(17, 17, 16, 0.45);
   transform: translateY(-50%);
   cursor: pointer;
@@ -258,7 +259,7 @@
   gap: 8px;
   padding: 12px 14px;
   overflow-x: auto;
-  background: #e7e4dd;
+  background: var(--card-surface);
   scrollbar-width: none;
   scroll-behavior: smooth;
 }
@@ -275,7 +276,7 @@
   overflow: hidden;
   border: 2px solid transparent;
   border-radius: 10px;
-  background: var(--bone-deep);
+  background: var(--card-surface);
   opacity: 0.6;
   cursor: pointer;
   transition:
@@ -312,8 +313,8 @@
   padding: 0;
   border: 0;
   border-radius: 50%;
-  background: var(--ink);
-  color: var(--bone);
+  background: var(--ink-primary);
+  color: var(--bg-cream);
   cursor: pointer;
   box-shadow: 0 8px 22px -8px rgba(17, 17, 16, 0.55);
   transition:
@@ -549,7 +550,7 @@
 }
 
 .pdp-cat {
-  color: var(--accent-deep);
+  color: var(--accent-hover);
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.12em;
@@ -591,7 +592,7 @@
 }
 
 .pdp-sizes legend span {
-  color: var(--ink-soft);
+  color: var(--text-body);
   font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.08em;
@@ -599,7 +600,7 @@
 }
 
 .pdp-sizes legend em {
-  color: var(--muted);
+  color: var(--text-body);
   font-size: 12.5px;
   font-style: normal;
   font-weight: 550;
@@ -626,7 +627,7 @@
   border: 1px solid var(--line-strong);
   border-radius: 12px;
   background: transparent;
-  color: var(--ink);
+  color: var(--ink-primary);
   font-size: 13.5px;
   font-weight: 700;
   cursor: pointer;
@@ -638,14 +639,14 @@
 }
 
 .pdp-size:hover:not(:disabled) {
-  border-color: var(--ink);
+  border-color: var(--ink-primary);
   background: var(--paper);
 }
 
 .pdp-size.is-selected {
-  border-color: var(--ink);
-  background: var(--ink);
-  color: var(--bone);
+  border-color: var(--ink-primary);
+  background: var(--ink-primary);
+  color: var(--bg-cream);
 }
 
 .pdp-size:disabled {
@@ -655,7 +656,7 @@
 }
 
 .pdp-sizes.has-error .pdp-size {
-  border-color: rgba(196, 50, 31, 0.55);
+  border-color: color-mix(in srgb, var(--red) 55%, transparent);
 }
 
 .pdp-sizes__error {
@@ -688,7 +689,7 @@
   border: 1px solid var(--line-strong);
   border-radius: 12px;
   background: transparent;
-  color: var(--ink);
+  color: var(--ink-primary);
   font-size: 13px;
   font-weight: 700;
   cursor: pointer;
@@ -699,14 +700,14 @@
 }
 
 .pdp-color:hover:not(:disabled) {
-  border-color: var(--ink);
+  border-color: var(--ink-primary);
   background: var(--paper);
 }
 
 .pdp-color.is-selected {
-  border-color: var(--ink);
-  background: var(--ink);
-  color: var(--bone);
+  border-color: var(--ink-primary);
+  background: var(--ink-primary);
+  color: var(--bg-cream);
 }
 
 .pdp-color:disabled {
@@ -715,7 +716,7 @@
 }
 
 .pdp-colors.has-error .pdp-color {
-  border-color: rgba(196, 50, 31, 0.55);
+  border-color: color-mix(in srgb, var(--red) 55%, transparent);
 }
 
 .pdp-specs {
@@ -727,7 +728,7 @@
 
 .pdp-specs h3 {
   margin-bottom: 12px;
-  color: var(--muted);
+  color: var(--text-body);
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.12em;
@@ -744,11 +745,11 @@
 
 .pdp-specs dt {
   flex: 0 0 auto;
-  color: var(--muted);
+  color: var(--text-body);
 }
 
 .pdp-specs dd {
-  color: var(--ink);
+  color: var(--ink-primary);
   font-weight: 650;
   text-align: right;
   overflow-wrap: anywhere;
@@ -764,7 +765,7 @@
 }
 
 .pdp-color.is-selected .pdp-color__dot {
-  border-color: rgba(243, 241, 235, 0.5);
+  border-color: color-mix(in srgb, var(--bg-cream) 50%, transparent);
 }
 
 .pdp-add {
@@ -774,19 +775,22 @@
   height: auto;
   padding: 14px 24px;
   justify-content: flex-start;
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--ink-primary);
   font-size: 16px;
 }
 
 .pdp-add:hover:not(:disabled) {
-  border-color: #c93612;
-  background: #c93612;
-  color: #fff;
+  border-color: var(--accent-hover);
+  background: var(--accent-hover);
+  color: var(--bg-cream);
 }
 
 .pdp-add__price {
   margin-left: auto;
   padding-left: 16px;
-  border-left: 1px solid rgba(243, 241, 235, 0.24);
+  border-left: 1px solid color-mix(in srgb, var(--bg-cream) 24%, transparent);
   font-size: 14px;
   font-weight: 800;
   white-space: nowrap;
@@ -798,14 +802,14 @@
 
 .pdp-out-note {
   margin-top: 10px;
-  color: var(--muted);
+  color: var(--text-body);
   font-size: 12.5px;
   line-height: 1.5;
   text-align: center;
 }
 
 .pdp-order-note {
-  color: var(--accent-deep);
+  color: var(--accent-hover);
   font-weight: 650;
 }
 
@@ -817,7 +821,7 @@
 
 .pdp-desc h3 {
   margin-bottom: 10px;
-  color: var(--muted);
+  color: var(--text-body);
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.12em;
@@ -825,7 +829,7 @@
 }
 
 .pdp-desc p {
-  color: var(--ink-soft);
+  color: var(--text-body);
   font-size: 14.5px;
   line-height: 1.7;
   white-space: pre-line;
@@ -862,7 +866,7 @@
 .pdp-benefits span {
   display: block;
   margin-top: 2px;
-  color: var(--muted);
+  color: var(--text-body);
   font-size: 12.5px;
   line-height: 1.45;
 }
@@ -893,7 +897,7 @@
 .pdp-message p {
   max-width: 380px;
   margin-top: 10px;
-  color: var(--muted);
+  color: var(--text-body);
   font-size: 14px;
   line-height: 1.62;
 }
@@ -945,7 +949,7 @@
   width: min(100vw, 490px);
   height: 100vh;
   height: 100dvh;
-  background: var(--bone);
+  background: var(--bg-cream);
   box-shadow: -28px 0 70px -24px rgba(0, 0, 0, 0.5);
   outline: none;
   animation: drawerIn 0.38s var(--ease-out) both;
@@ -996,7 +1000,7 @@
   padding: 0 7px;
   border-radius: 999px;
   background: var(--accent);
-  color: #fff;
+  color: var(--ink-primary);
   font-family: var(--font-body);
   font-size: 12px;
   font-weight: 800;
@@ -1033,7 +1037,7 @@
   margin-bottom: 18px;
   border-radius: 50%;
   background: var(--accent-soft);
-  color: var(--accent-deep);
+  color: var(--accent-hover);
 }
 
 .cart-empty h3 {
@@ -1046,7 +1050,7 @@
 .cart-empty p {
   max-width: 300px;
   margin: 8px 0 22px;
-  color: var(--muted);
+  color: var(--text-body);
   font-size: 14px;
   line-height: 1.62;
 }
@@ -1068,7 +1072,7 @@
   height: 108px;
   border-radius: 14px;
   object-fit: cover;
-  background: var(--bone-deep);
+  background: var(--card-surface);
 }
 
 .cart-item__body {
@@ -1104,7 +1108,7 @@
   border: 0;
   border-radius: 50%;
   background: transparent;
-  color: var(--muted);
+  color: var(--text-body);
   cursor: pointer;
   transition:
     background-color 0.2s,
@@ -1113,17 +1117,17 @@
 
 .cart-item__remove:hover {
   background: var(--accent-soft);
-  color: var(--accent-deep);
+  color: var(--accent-hover);
 }
 
 .cart-item__meta {
   margin-top: 3px;
-  color: var(--muted);
+  color: var(--text-body);
   font-size: 12px;
 }
 
 .cart-item__meta b {
-  color: var(--ink);
+  color: var(--ink-primary);
   font-weight: 750;
 }
 
@@ -1159,7 +1163,7 @@
   padding: 0;
   border: 0;
   background: transparent;
-  color: var(--ink);
+  color: var(--ink-primary);
   cursor: pointer;
   transition: background-color 0.2s;
 }
@@ -1183,7 +1187,7 @@
   margin-top: 22px;
   padding: 14px 16px;
   border-radius: 16px;
-  background: var(--bone-deep);
+  background: var(--card-surface);
 }
 
 .cart-shipping p {
@@ -1215,7 +1219,7 @@
   flex-shrink: 0;
   padding: 16px 22px calc(18px + env(safe-area-inset-bottom));
   border-top: 1px solid var(--line);
-  background: #edeae2;
+  background: var(--card-surface);
 }
 
 .cart-total {
@@ -1226,7 +1230,7 @@
 }
 
 .cart-total span {
-  color: var(--muted);
+  color: var(--text-body);
   font-size: 13.5px;
   font-weight: 550;
 }
@@ -1240,7 +1244,7 @@
 
 .cart-total__note {
   margin-top: 4px;
-  color: var(--muted);
+  color: var(--text-body);
   font-size: 11.5px;
 }
 
@@ -1253,18 +1257,18 @@
   min-height: 62px;
   height: auto;
   padding: 14px 20px;
-  border-color: #c93612;
-  background: #c93612;
-  color: #fff;
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--ink-primary);
   font-size: 16px;
-  box-shadow: 0 8px 20px -13px rgba(181, 46, 14, 0.9);
+  box-shadow: 0 8px 20px -13px color-mix(in srgb, var(--accent) 48%, transparent);
 }
 
 .cart-drawer__submit--purchase:hover:not(:disabled) {
-  border-color: #b52e0e;
-  background: #b52e0e;
-  color: #fff;
-  box-shadow: 0 12px 24px -12px rgba(181, 46, 14, 0.85);
+  border-color: var(--accent-hover);
+  background: var(--accent-hover);
+  color: var(--bg-cream);
+  box-shadow: 0 12px 24px -12px color-mix(in srgb, var(--accent-hover) 46%, transparent);
 }
 
 .cart-drawer__submit--purchase:active:not(:disabled) {
@@ -1284,7 +1288,7 @@
   justify-content: center;
   gap: 6px;
   margin-top: 10px;
-  color: var(--muted);
+  color: var(--text-body);
   font-size: 11.5px;
   line-height: 1.4;
   text-align: center;
@@ -1316,7 +1320,7 @@
 }
 
 .checkout-section__title > span {
-  color: var(--accent-deep);
+  color: var(--accent-hover);
   font-family: var(--font-body);
   font-size: 10.5px;
   font-weight: 800;
@@ -1379,7 +1383,7 @@
   border: 1px solid var(--line-strong);
   border-radius: 14px;
   background: rgba(251, 250, 247, 0.45);
-  color: var(--ink);
+  color: var(--ink-primary);
   text-align: left;
   cursor: pointer;
   transition:
@@ -1390,7 +1394,7 @@
 
 .radio-card > svg {
   flex-shrink: 0;
-  color: var(--muted);
+  color: var(--text-body);
 }
 
 .radio-card > span {
@@ -1407,7 +1411,7 @@
 
 .radio-card small {
   margin-top: 2px;
-  color: var(--muted);
+  color: var(--text-body);
   font-size: 11px;
   font-weight: 550;
   line-height: 1.35;
@@ -1419,9 +1423,9 @@
 }
 
 .radio-card.is-active {
-  border-color: var(--ink);
+  border-color: var(--ink-primary);
   background: var(--paper);
-  box-shadow: inset 0 0 0 1px var(--ink);
+  box-shadow: inset 0 0 0 1px var(--ink-primary);
 }
 
 .radio-card.is-active > svg {
@@ -1437,7 +1441,7 @@
 }
 
 .pay-option.is-active {
-  box-shadow: inset 0 0 0 1px var(--ink);
+  box-shadow: inset 0 0 0 1px var(--ink-primary);
 }
 
 .pay-option__label {
@@ -1454,13 +1458,13 @@
   width: 16px;
   height: 16px;
   margin: 0;
-  accent-color: var(--ink);
+  accent-color: var(--ink-primary);
   cursor: pointer;
 }
 
 .pay-option__label > svg {
   flex-shrink: 0;
-  color: var(--muted);
+  color: var(--text-body);
   transition: color 0.2s;
 }
 
@@ -1482,7 +1486,7 @@
   border: 1px solid var(--line-strong);
   border-radius: 8px;
   background: var(--paper);
-  color: var(--ink);
+  color: var(--ink-primary);
   font-size: 10.5px;
   font-weight: 700;
   line-height: 1.2;
@@ -1492,8 +1496,8 @@
 }
 
 .payment-detail__copy:hover {
-  border-color: var(--ink);
-  background: var(--bone-deep);
+  border-color: var(--ink-primary);
+  background: var(--card-surface);
 }
 
 .payment-detail__copy svg {
@@ -1511,7 +1515,7 @@
 }
 
 .pay-card-details p {
-  color: var(--muted);
+  color: var(--text-body);
   font-size: 11.5px;
   line-height: 1.5;
 }
@@ -1522,8 +1526,8 @@
   gap: 6px;
   padding: 8px 12px;
   border-radius: 999px;
-  background: var(--ink);
-  color: var(--bone);
+  background: var(--ink-primary);
+  color: var(--bg-cream);
   font-size: 12px;
   font-weight: 750;
   line-height: 1.2;
@@ -1533,7 +1537,7 @@
 
 .pay-telegram-link:hover {
   background: var(--accent);
-  color: #fff;
+  color: var(--ink-primary);
 }
 
 .pay-telegram-link svg {
@@ -1559,7 +1563,7 @@
 }
 
 .bank-transfer__amount span {
-  color: var(--muted);
+  color: var(--text-body);
   font-size: 12px;
   font-weight: 650;
 }
@@ -1572,7 +1576,7 @@
 
 .bank-transfer__amount small {
   grid-column: 1 / -1;
-  color: var(--muted);
+  color: var(--text-body);
   font-size: 11px;
 }
 
@@ -1596,14 +1600,14 @@
 
 .bank-transfer__details dt {
   flex: 0 0 auto;
-  color: var(--muted);
+  color: var(--text-body);
   font-size: 11px;
 }
 
 .bank-transfer__details dd {
   min-width: 0;
   margin: 0;
-  color: var(--ink);
+  color: var(--ink-primary);
   font-size: 12px;
   font-weight: 750;
   text-align: right;
@@ -1619,7 +1623,7 @@
 }
 
 .bank-transfer__card code {
-  color: var(--ink);
+  color: var(--ink-primary);
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 14px;
   letter-spacing: 0.025em;
@@ -1631,7 +1635,7 @@
 }
 
 .bank-transfer__instruction {
-  color: var(--muted);
+  color: var(--text-body);
   font-size: 11.5px;
   line-height: 1.5;
 }
@@ -1644,7 +1648,7 @@
 }
 
 .bank-transfer__telegram:hover {
-  background: var(--accent-deep);
+  background: var(--accent-hover);
 }
 
 .cart-success__pay-link {
@@ -1684,8 +1688,8 @@
   margin-bottom: 12px;
   padding: 12px 14px;
   border-radius: 14px;
-  background: var(--bone-deep);
-  color: var(--muted);
+  background: var(--card-surface);
+  color: var(--text-body);
   font-size: 12.5px;
   line-height: 1.55;
 }
@@ -1693,7 +1697,7 @@
 .checkout-note svg {
   flex-shrink: 0;
   margin-top: 1px;
-  color: var(--accent-deep);
+  color: var(--accent-hover);
 }
 
 .checkbox-row .checkbox {
@@ -1701,7 +1705,7 @@
   display: flex;
   align-items: flex-start;
   gap: 10px;
-  color: var(--muted);
+  color: var(--text-body);
   font-size: 12.5px;
   line-height: 1.55;
   cursor: pointer;
@@ -1732,9 +1736,9 @@
 }
 
 .checkbox input:checked + .checkbox__box {
-  border-color: var(--ink);
-  background: var(--ink);
-  color: var(--bone);
+  border-color: var(--ink-primary);
+  background: var(--ink-primary);
+  color: var(--bg-cream);
 }
 
 .checkbox input:focus-visible + .checkbox__box {
@@ -1743,7 +1747,7 @@
 }
 
 .checkbox a {
-  color: var(--ink);
+  color: var(--ink-primary);
   font-weight: 650;
   text-decoration: underline;
   text-underline-offset: 2px;
@@ -1772,7 +1776,7 @@
 }
 
 .checkout-summary dt {
-  color: var(--muted);
+  color: var(--text-body);
   font-weight: 550;
 }
 
@@ -1787,7 +1791,7 @@
 }
 
 .checkout-summary__total dt {
-  color: var(--ink);
+  color: var(--ink-primary);
   font-size: 13.5px;
   font-weight: 750;
 }
@@ -1814,14 +1818,14 @@
   padding: 4px 8px;
   border: 0;
   background: transparent;
-  color: var(--muted);
+  color: var(--text-body);
   font-size: 12.5px;
   font-weight: 650;
   cursor: pointer;
 }
 
 .cart-back-link:hover:not(:disabled) {
-  color: var(--ink);
+  color: var(--ink-primary);
 }
 
 .cart-success {
@@ -1839,14 +1843,14 @@
   height: 80px;
   margin-bottom: 18px;
   border-radius: 50%;
-  background: var(--ink);
-  color: var(--bone);
+  background: var(--ink-primary);
+  color: var(--bg-cream);
   animation: popIn 0.45s var(--ease-out) both;
 }
 
 .cart-success .eyebrow {
   justify-content: center;
-  color: var(--accent-deep);
+  color: var(--accent-hover);
 }
 
 .cart-success h3 {
@@ -1861,7 +1865,7 @@
 .cart-success__text {
   max-width: 350px;
   margin-top: 10px;
-  color: var(--muted);
+  color: var(--text-body);
   font-size: 14px;
   line-height: 1.65;
 }
@@ -1871,7 +1875,7 @@
   margin: 22px 0;
   padding: 16px 18px;
   border-radius: 16px;
-  background: var(--bone-deep);
+  background: var(--card-surface);
   text-align: left;
 }
 
@@ -1885,7 +1889,7 @@
 }
 
 .cart-success__summary dt {
-  color: var(--muted);
+  color: var(--text-body);
 }
 
 .cart-success__summary dd {
@@ -1899,7 +1903,7 @@
 }
 
 .cart-success__total dt {
-  color: var(--ink);
+  color: var(--ink-primary);
   font-weight: 750;
 }
 
@@ -1980,7 +1984,7 @@
     display: block;
     padding: 0;
     overflow-y: auto;
-    background: var(--bone);
+    background: var(--bg-cream);
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
     animation: fadeIn 0.2s ease both;
@@ -1994,7 +1998,7 @@
     min-height: 100dvh;
     overflow: visible;
     border-radius: 0;
-    background: var(--bone);
+    background: var(--bg-cream);
     box-shadow: none;
     animation: mobileSheet 0.36s var(--ease-out) both;
   }
@@ -2070,7 +2074,7 @@
     gap: 10px;
     padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
     border-top: 1px solid var(--line);
-    background: rgba(243, 241, 235, 0.94);
+    background: color-mix(in srgb, var(--bg-cream) 94%, transparent);
     backdrop-filter: blur(16px);
     -webkit-backdrop-filter: blur(16px);
   }
@@ -2090,7 +2094,7 @@
     border: 1px solid var(--line-strong);
     border-radius: 999px;
     background: transparent;
-    color: var(--ink);
+    color: var(--ink-primary);
     font-size: 13.5px;
     font-weight: 700;
     cursor: pointer;
@@ -2099,9 +2103,9 @@
   .pdp-mobile-btn--round {
     width: 46px;
     padding: 0;
-    border-color: var(--ink);
-    background: var(--ink);
-    color: var(--bone);
+    border-color: var(--ink-primary);
+    background: var(--ink-primary);
+    color: var(--bg-cream);
   }
 
   .pdp-mobile-btn--buy {
@@ -2109,16 +2113,16 @@
     min-width: 0;
     height: 52px;
     padding: 0 12px;
-    border-color: #c93612;
-    background: #c93612;
-    color: #fff;
+    border-color: var(--accent);
+    background: var(--accent);
+    color: var(--ink-primary);
     font-size: 14px;
   }
 
   .pdp-mobile-btn--buy:hover:not(:disabled) {
-    border-color: #b52e0e;
-    background: #b52e0e;
-    color: #fff;
+    border-color: var(--accent-hover);
+    background: var(--accent-hover);
+    color: var(--bg-cream);
   }
 
   .pdp-mobile-btn--buy:active:not(:disabled) {
@@ -2131,7 +2135,7 @@
   }
 
   .pdp-mobile-btn:focus-visible {
-    outline: 3px solid var(--ink);
+    outline: 3px solid var(--ink-primary);
     outline-offset: 3px;
   }
 

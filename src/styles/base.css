@@ -3,19 +3,18 @@
    ========================================================================== */
 
 :root {
-  --bone: #f3f1eb;
-  --bone-deep: #e9e5dc;
-  --bone-dark: #ded9cd;
+  --bg-cream: #f2ece4;
+  --card-surface: #f2ece4;
+  --ink-primary: #111110;
+  --text-body: #5c524a;
+  --text-muted: #7d7268;
+  --accent: #e84a1b;
+  --accent-hover: #c43a12;
+  --accent-soft: color-mix(in srgb, var(--accent) 12%, transparent);
+
   --paper: #fbfaf7;
-  --ink: #111110;
-  --ink-soft: #383732;
-  --muted: #6c685f;
-  --muted-light: #99948a;
-  --accent: #ff4b1f;
-  --accent-deep: #de3a12;
-  --accent-soft: rgba(255, 75, 31, 0.12);
   --green: #1c8558;
-  --red: #c4321f;
+  --red: var(--accent-hover);
   --line: rgba(17, 17, 16, 0.12);
   --line-strong: rgba(17, 17, 16, 0.24);
   --font-display: 'Unbounded Variable', 'Unbounded', 'Manrope Variable', system-ui, sans-serif;
@@ -45,8 +44,8 @@ html {
 body {
   margin: 0;
   min-width: 320px;
-  background: var(--bone);
-  color: var(--ink);
+  background: var(--bg-cream);
+  color: var(--ink-primary);
   font-family: var(--font-body);
   font-size: 16px;
   line-height: 1.5;
@@ -120,7 +119,7 @@ select {
 
 ::selection {
   background: var(--accent);
-  color: #fff;
+  color: var(--ink-primary);
 }
 
 :focus-visible {
@@ -169,7 +168,7 @@ select {
   flex-wrap: wrap;
   gap: 9px;
   margin: 0;
-  color: var(--muted);
+  color: var(--text-body);
   font-family: var(--font-body);
   font-size: 11px;
   font-weight: 700;
@@ -186,11 +185,11 @@ select {
 }
 
 .eyebrow--ink {
-  color: var(--ink);
+  color: var(--ink-primary);
 }
 
 .eyebrow--on-dark {
-  color: rgba(243, 241, 235, 0.55);
+  color: color-mix(in srgb, var(--bg-cream) 55%, transparent);
 }
 
 .eyebrow--on-dark > span {
@@ -215,7 +214,7 @@ select {
   border: 1px solid transparent;
   border-radius: 999px;
   background: transparent;
-  color: var(--ink);
+  color: var(--ink-primary);
   font-family: var(--font-body);
   font-size: 14px;
   font-weight: 700;
@@ -257,41 +256,41 @@ select {
 }
 
 .btn--dark {
-  background: var(--ink);
-  border-color: var(--ink);
-  color: var(--bone);
+  background: var(--ink-primary);
+  border-color: var(--ink-primary);
+  color: var(--bg-cream);
 }
 
 .btn--dark:hover:not(:disabled) {
   background: var(--accent);
   border-color: var(--accent);
-  color: #fff;
+  color: var(--ink-primary);
   transform: translateY(-1px);
-  box-shadow: 0 12px 24px -12px rgba(255, 75, 31, 0.6);
+  box-shadow: 0 12px 24px -12px color-mix(in srgb, var(--accent) 60%, transparent);
 }
 
 .btn--ghost {
   background: transparent;
   border-color: var(--line-strong);
-  color: var(--ink);
+  color: var(--ink-primary);
 }
 
 .btn--ghost:hover:not(:disabled) {
-  background: var(--ink);
-  border-color: var(--ink);
-  color: var(--bone);
+  background: var(--ink-primary);
+  border-color: var(--ink-primary);
+  color: var(--bg-cream);
   transform: translateY(-1px);
 }
 
 .btn--danger {
   background: var(--red);
   border-color: var(--red);
-  color: #fff;
+  color: var(--bg-cream);
 }
 
 .btn--danger:hover:not(:disabled) {
-  background: #a52415;
-  border-color: #a52415;
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
   transform: translateY(-1px);
 }
 
@@ -307,7 +306,7 @@ select {
   border: 0;
   border-radius: 50%;
   background: transparent;
-  color: var(--ink);
+  color: var(--ink-primary);
   cursor: pointer;
   transition:
     background-color 0.2s ease,
@@ -332,15 +331,15 @@ select {
 }
 
 .icon-button--bordered:hover:not(:disabled) {
-  background: var(--ink);
-  border-color: var(--ink);
-  color: var(--bone);
+  background: var(--ink-primary);
+  border-color: var(--ink-primary);
+  color: var(--bg-cream);
 }
 
 .icon-button--danger:hover:not(:disabled) {
   background: var(--red);
   border-color: var(--red);
-  color: #fff;
+  color: var(--bg-cream);
 }
 
 /* --------------------------------------------------------------------------
@@ -355,7 +354,7 @@ select {
   border: 1px solid var(--line-strong);
   border-radius: 12px;
   background: var(--paper);
-  color: var(--ink);
+  color: var(--ink-primary);
   font-size: 15px;
   font-weight: 500;
   line-height: 1.4;
@@ -366,7 +365,7 @@ select {
 }
 
 .input::placeholder {
-  color: var(--muted-light);
+  color: var(--text-body);
   font-weight: 450;
 }
 
@@ -376,7 +375,7 @@ select {
 
 .input:focus {
   outline: none;
-  border-color: var(--ink);
+  border-color: var(--ink-primary);
   box-shadow: 0 0 0 3px rgba(17, 17, 16, 0.08);
   background: #fff;
 }
@@ -389,7 +388,7 @@ select {
 .input[aria-invalid='true'],
 .input.has-error {
   border-color: var(--red);
-  background: rgba(196, 50, 31, 0.035);
+  background: color-mix(in srgb, var(--red) 4%, transparent);
 }
 
 .input.textarea {
@@ -419,7 +418,7 @@ select {
 .field__label {
   display: block;
   margin-bottom: 7px;
-  color: var(--ink-soft);
+  color: var(--text-body);
   font-size: 12.5px;
   font-weight: 700;
   line-height: 1.35;
@@ -429,7 +428,7 @@ select {
 .field__hint {
   display: block;
   margin-top: 6px;
-  color: var(--muted);
+  color: var(--text-body);
   font-size: 12px;
   line-height: 1.5;
 }
@@ -439,7 +438,7 @@ select {
 }
 
 .field__link {
-  color: var(--accent-deep);
+  color: var(--accent-hover);
   font-weight: 700;
   text-decoration: underline;
   text-underline-offset: 2px;
@@ -477,9 +476,9 @@ select {
 }
 
 .alert--error {
-  border: 1px solid rgba(196, 50, 31, 0.25);
-  background: rgba(196, 50, 31, 0.08);
-  color: #9e2718;
+  border: 1px solid color-mix(in srgb, var(--red) 25%, transparent);
+  background: color-mix(in srgb, var(--red) 8%, transparent);
+  color: var(--red);
 }
 
 .alert--warning {
@@ -562,22 +561,27 @@ select {
 
 .badge--new {
   background: var(--accent);
-  color: #fff;
+  color: var(--ink-primary);
 }
 
-.badge--out {
-  background: rgba(17, 17, 16, 0.86);
-  color: var(--bone);
-  letter-spacing: 0.04em;
-  backdrop-filter: blur(6px);
+.badge--stock {
+  border: 1px solid rgba(17, 17, 16, 0.12);
+  background: color-mix(in srgb, var(--card-surface) 94%, transparent);
+  color: var(--ink-primary);
+  letter-spacing: 0.035em;
+  backdrop-filter: blur(8px);
 }
 
-.badge--order {
-  background: rgba(251, 250, 247, 0.94);
-  color: var(--accent-deep);
-  box-shadow: inset 0 0 0 1px rgba(255, 75, 31, 0.35);
-  letter-spacing: 0.04em;
-  backdrop-filter: blur(6px);
+.badge--stock.is-order {
+  border-color: transparent;
+  background: var(--accent);
+  color: var(--ink-primary);
+}
+
+.badge--stock.is-out {
+  border-color: transparent;
+  background: rgba(17, 17, 16, 0.88);
+  color: var(--bg-cream);
 }
 
 .tag {
@@ -587,7 +591,7 @@ select {
   padding: 0 8px;
   border-radius: 999px;
   background: rgba(17, 17, 16, 0.07);
-  color: var(--ink-soft);
+  color: var(--text-body);
   font-family: var(--font-body);
   font-size: 10.5px;
   font-weight: 700;
@@ -597,14 +601,14 @@ select {
 
 .tag--accent {
   background: var(--accent-soft);
-  color: var(--accent-deep);
+  color: var(--accent-hover);
 }
 
 .stock-note {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  color: var(--muted);
+  color: var(--text-body);
   font-size: 10.5px;
   font-weight: 700;
   letter-spacing: 0.06em;
@@ -621,27 +625,27 @@ select {
 }
 
 .stock-note.is-out {
-  color: #a44b3d;
+  color: var(--red);
 }
 
 .stock-note.is-out i {
-  background: #bf4d3b;
-  box-shadow: 0 0 0 3px rgba(191, 77, 59, 0.12);
+  background: var(--red);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--red) 12%, transparent);
 }
 
 .stock-note.is-order {
-  color: var(--accent-deep);
+  color: var(--accent-hover);
 }
 
 .stock-note.is-order i {
   background: var(--accent);
-  box-shadow: 0 0 0 3px rgba(255, 75, 31, 0.14);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 14%, transparent);
 }
 
 .skeleton {
   position: relative;
   overflow: hidden;
-  background: var(--bone-deep) !important;
+  background: var(--card-surface) !important;
 }
 
 .skeleton::after {
@@ -745,8 +749,8 @@ select {
   max-width: min(430px, calc(100vw - 32px));
   padding: 12px 12px 12px 15px;
   border-radius: 15px;
-  background: var(--ink);
-  color: var(--bone);
+  background: var(--ink-primary);
+  color: var(--bg-cream);
   box-shadow: 0 20px 45px -16px rgba(17, 17, 16, 0.55);
   font-size: 13.5px;
   font-weight: 550;
@@ -764,7 +768,7 @@ select {
 }
 
 .toast--error {
-  background: #7e2116;
+  background: var(--red);
 }
 
 .toast--error > svg {
@@ -781,8 +785,8 @@ select {
   padding: 5px 8px;
   border: 0;
   border-radius: 8px;
-  background: rgba(255, 255, 255, 0.1);
-  color: #ff8f70;
+  background: var(--accent);
+  color: var(--ink-primary);
   font-family: inherit;
   font-size: 11px;
   font-weight: 800;
@@ -793,8 +797,8 @@ select {
 }
 
 .toast__action:hover {
-  background: var(--accent);
-  color: #fff;
+  background: var(--accent-hover);
+  color: var(--bg-cream);
 }
 
 .toast__close {
@@ -850,7 +854,7 @@ select {
   overflow-y: auto;
   padding: 28px;
   border-radius: 24px;
-  background: var(--bone);
+  background: var(--bg-cream);
   box-shadow: 0 40px 90px -30px rgba(0, 0, 0, 0.6);
   outline: none;
   animation: popIn 0.28s var(--ease-out) both;
@@ -868,13 +872,13 @@ select {
   border: 0;
   border-radius: 50%;
   background: transparent;
-  color: var(--muted);
+  color: var(--text-body);
   cursor: pointer;
 }
 
 .confirm__close:hover {
   background: rgba(17, 17, 16, 0.07);
-  color: var(--ink);
+  color: var(--ink-primary);
 }
 
 .confirm__icon {
@@ -885,11 +889,11 @@ select {
   margin-bottom: 16px;
   border-radius: 16px;
   background: rgba(17, 17, 16, 0.07);
-  color: var(--ink);
+  color: var(--ink-primary);
 }
 
 .confirm__icon--danger {
-  background: rgba(196, 50, 31, 0.11);
+  background: color-mix(in srgb, var(--red) 11%, transparent);
   color: var(--red);
 }
 
@@ -904,13 +908,13 @@ select {
 
 .confirm__text {
   margin-top: 10px;
-  color: var(--muted);
+  color: var(--text-body);
   font-size: 14px;
   line-height: 1.62;
 }
 
 .confirm__text b {
-  color: var(--ink);
+  color: var(--ink-primary);
   font-weight: 700;
 }
 

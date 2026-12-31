@@ -35,6 +35,9 @@ import {
   sessionCookieOptions,
   clearSessionCookie,
   requireAdmin,
+  consumePasswordResetToken,
+  validatePassword,
+  PASSWORD_MIN_LENGTH,
 } from './auth.js';
 
 const ORDER_STATUSES = ['new', 'confirmed', 'shipped', 'done', 'cancelled'];
@@ -49,6 +52,42 @@ function parseJsonField(value) {
   }
 }
 
+function boundedMemoryStorage(maxTotalBytes) {
+  return {
+    _handleFile(req, file, callback) {
+      const chunks = [];
+      let size = 0;
+      let finished = false;
+      file.stream.on('data', (chunk) => {
+        if (finished) return;
+        size += chunk.length;
+        req.uploadedImageBytes = (req.uploadedImageBytes ?? 0) + chunk.length;
+        if (req.uploadedImageBytes > maxTotalBytes) {
+          finished = true;
+          chunks.length = 0;
+          callback(new HttpError(413, 'Суммарный размер фотографий в одном запросе превышен (максимум 120 МБ).'));
+          return;
+        }
+        chunks.push(chunk);
+      });
+      file.stream.on('error', (error) => {
+        if (finished) return;
+        finished = true;
+        callback(error);
+      });
+      file.stream.on('end', () => {
+        if (finished) return;
+        finished = true;
+        callback(null, { buffer: Buffer.concat(chunks, size), size });
+      });
+    },
+    _removeFile(_req, file, callback) {
+      delete file.buffer;
+      callback(null);
+    },
+  };
+}
+
 function parseImageOrder(raw) {
   if (!Array.isArray(raw) || raw.length === 0) {
     throw new HttpError(422, 'Добавьте хотя бы одну фотографию товара.', {
@@ -58,10 +97,55 @@ function parseImageOrder(raw) {
   return raw.map((ref, index) => parseImageRef(ref, `порядок фото #${index + 1}`));
 }
 
+function parseImageColors(raw, order, colors, existingImages = []) {
+  const provided = raw !== undefined;
+  if (provided && (!Array.isArray(raw) || raw.length !== order.length)) {
+    throw new HttpError(422, 'Цвета фотографий не совпадают с их порядком.', {
+      images: 'Обновите привязку цветов к фотографиям.',
+    });
+  }
+  const existingById = new Map(existingImages.map((image) => [image.id, image.color ?? null]));
+  const imageColors = order.map((ref, index) => {
+    const color = provided
+      ? raw[index]
+      : ref.kind === 'existing' && colors.includes(existingById.get(ref.index))
+        ? existingById.get(ref.index)
+        : null;
+    if (color !== null && (typeof color !== 'string' || !colors.includes(color))) {
+      throw new HttpError(422, 'Фотографии можно привязать только к доступным цветам товара.', {
+        colors: 'Выберите доступный цвет или общий вариант для каждой фотографии.',
+      });
+    }
+    return color;
+  });
+  if (imageColors.some(Boolean) && colors.some((color) => !imageColors.includes(color))) {
+    throw new HttpError(422, 'Привяжите к каждому цвету хотя бы одну фотографию.', {
+      images: 'Для каждого цвета нужна хотя бы одна фотография.',
+    });
+  }
+  return imageColors;
+}
+
+function filesWithoutOrderReferences(db, images) {
+  const referenced = new Set(
+    db
+      .prepare("SELECT image_url FROM order_items WHERE image_url <> ''")
+      .all()
+      .map((row) => path.basename(row.image_url)),
+  );
+  return images.map((image) => ({
+    filename: referenced.has(path.basename(image.filename ?? '')) ? null : image.filename,
+    card_filename: referenced.has(path.basename(image.card_filename ?? ''))
+      ? null
+      : image.card_filename,
+  }));
+}
+
 function serializeOrder(db, orderRow) {
   const items = db
     .prepare(
-      `SELECT id, product_id AS productId, product_name AS productName, size, color, price, quantity
+      `SELECT id, product_id AS productId, product_name AS productName, size, color,
+              image_id AS imageId, image_url AS image, price, quantity
        FROM order_items WHERE order_id = ? ORDER BY id ASC`,
     )
     .all(orderRow.id);
@@ -107,11 +191,7 @@ function validateOrderRequest(raw, cfg) {
   const deliveryMethod = customer.deliveryMethod === 'courier' ? 'courier' : null;
   if (!deliveryMethod) fields.deliveryMethod = 'Выберите способ доставки.';
 
-  const paymentMethod =
-    customer.paymentMethod === 'transfer' ||
-    customer.paymentMethod === 'card'
-      ? customer.paymentMethod
-      : null;
+  const paymentMethod = customer.paymentMethod === 'manager' ? 'manager' : null;
   if (!paymentMethod) fields.paymentMethod = 'Выберите способ оплаты.';
 
   const city = String(customer.city ?? '').trim();
@@ -179,7 +259,11 @@ export function createApp({
       if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) {
         res.on('finish', () => {
           if (res.statusCode < 200 || res.statusCode >= 400) return;
-          if (!req.path.startsWith('/api/admin/') && req.path !== '/api/orders') return;
+          if (
+            !req.path.startsWith('/api/admin/') &&
+            req.path !== '/api/orders' &&
+            req.path !== '/api/auth/reset-password'
+          ) return;
           try {
             onDataChanged(req);
           } catch (error) {
@@ -192,8 +276,14 @@ export function createApp({
   }
 
   const upload = multer({
-    storage: multer.memoryStorage(),
-    limits: { fileSize: cfg.maxImageBytes, files: cfg.maxImages, fields: 10, fieldSize: 1024 * 1024 },
+    storage: boundedMemoryStorage(cfg.maxUploadBytes),
+    limits: {
+      fileSize: cfg.maxImageBytes,
+      files: cfg.maxImages,
+      fields: 10,
+      fieldSize: 256 * 1024,
+      parts: cfg.maxImages + 10,
+    },
     fileFilter: (req, file, cb) => {
       if (!UPLOAD_MIME.test(file.mimetype)) {
         cb(
@@ -210,12 +300,39 @@ export function createApp({
 
   const loginLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
-    limit: 10,
+    limit: 8,
     standardHeaders: true,
     legacyHeaders: false,
     skipSuccessfulRequests: true,
-    handler: (req, res) =>
-      res.status(429).json({ error: 'Слишком много попыток входа. Попробуйте снова через 15 минут.' }),
+    handler: (req, res) => {
+      if (cfg.nodeEnv !== 'test') {
+        console.warn(JSON.stringify({ event: 'auth.login.rate_limited', ip: req.ip, at: new Date().toISOString() }));
+      }
+      res.status(429).json({ error: 'Слишком много попыток входа. Попробуйте снова через 15 минут.' });
+    },
+  });
+
+  const apiLimiter = rateLimit({
+    windowMs: 60 * 1000,
+    limit: 300,
+    standardHeaders: true,
+    legacyHeaders: false,
+    handler: (_req, res) => res.status(429).json({ error: 'Слишком много запросов. Попробуйте через минуту.' }),
+  });
+  const adminWriteLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 120,
+    standardHeaders: true,
+    legacyHeaders: false,
+    skip: (req) => ['GET', 'HEAD', 'OPTIONS'].includes(req.method),
+    handler: (_req, res) => res.status(429).json({ error: 'Слишком много изменений. Попробуйте позже.' }),
+  });
+  const resetLimiter = rateLimit({
+    windowMs: 60 * 60 * 1000,
+    limit: 5,
+    standardHeaders: true,
+    legacyHeaders: false,
+    handler: (_req, res) => res.status(429).json({ error: 'Слишком много попыток. Попробуйте позже.' }),
   });
 
   const orderLimiter = rateLimit({
@@ -228,6 +345,10 @@ export function createApp({
   });
 
   const adminOnly = requireAdmin(db, cfg);
+
+  // The in-memory limiter is per process; use a shared store if deploying multiple instances.
+  app.use('/api', apiLimiter);
+  app.use('/api/admin', adminWriteLimiter);
 
   // ---------- Public API ----------
 
@@ -351,11 +472,44 @@ export function createApp({
       } else {
         color = null;
       }
+      const imageId =
+        raw.imageId === null || raw.imageId === undefined || raw.imageId === ''
+          ? null
+          : Number(raw.imageId);
+      const hasColorAssignments = Boolean(
+        db.prepare('SELECT 1 FROM product_images WHERE product_id = ? AND color IS NOT NULL LIMIT 1').get(productId),
+      );
+      let imageUrl = '';
+      if (hasColorAssignments && imageId === null) {
+        itemFields[`items.${index}.imageId`] = 'Выберите фотографию выбранного цвета.';
+        return;
+      }
+      if (imageId !== null) {
+        if (!Number.isSafeInteger(imageId) || imageId <= 0) {
+          itemFields[`items.${index}.imageId`] = 'Выберите фотографию товара.';
+          return;
+        }
+        const selectedImage = db
+          .prepare('SELECT id, card_filename, color FROM product_images WHERE id = ? AND product_id = ?')
+          .get(imageId, productId);
+        if (
+          !selectedImage ||
+          (hasColorAssignments
+            ? selectedImage.color !== color
+            : Boolean(selectedImage.color && selectedImage.color !== color))
+        ) {
+          itemFields[`items.${index}.imageId`] = 'Фотография не соответствует выбранному товару или цвету.';
+          return;
+        }
+        imageUrl = `/uploads/${selectedImage.card_filename}`;
+      }
       parsed.push({
         productId,
         productName: product.name,
         size,
         color,
+        imageId,
+        imageUrl,
         price: product.price,
         quantity,
       });
@@ -401,8 +555,9 @@ export function createApp({
       number = `ST-${String(orderId).padStart(5, '0')}`;
       db.prepare('UPDATE orders SET number = ? WHERE id = ?').run(number, orderId);
       const insertItem = db.prepare(
-        `INSERT INTO order_items (order_id, product_id, product_name, size, color, price, quantity)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO order_items
+          (order_id, product_id, product_name, size, color, image_id, image_url, price, quantity)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       );
       for (const item of parsed) {
         insertItem.run(
@@ -411,6 +566,8 @@ export function createApp({
           item.productName,
           item.size,
           item.color,
+          item.imageId,
+          item.imageUrl,
           item.price,
           item.quantity,
         );
@@ -441,14 +598,19 @@ export function createApp({
 
   // ---------- Authentication ----------
 
-  app.post('/api/auth/login', loginLimiter, (req, res) => {
+  app.post('/api/auth/login', loginLimiter, async (req, res) => {
     const username = typeof req.body?.username === 'string' ? req.body.username.trim().toLowerCase() : '';
     const password = typeof req.body?.password === 'string' ? req.body.password : '';
-    if (!username || !password) {
+    if (!username || username.length > 100 || !password || Buffer.byteLength(password, 'utf8') > 72) {
       throw new HttpError(422, 'Введите логин и пароль.', { username: 'Введите логин и пароль.' });
     }
-    const admin = verifyCredentials(db, username, password);
-    if (!admin) throw new HttpError(401, 'Неверный логин или пароль.');
+    const admin = await verifyCredentials(db, username, password);
+    if (!admin) {
+      if (cfg.nodeEnv !== 'test') {
+        console.warn(JSON.stringify({ event: 'auth.login.failed', ip: req.ip, at: new Date().toISOString() }));
+      }
+      throw new HttpError(401, 'Неверный логин или пароль.');
+    }
     const { token } = createSession(db, admin.id, cfg);
     res.cookie(SESSION_COOKIE, token, sessionCookieOptions(req, cfg, cfg.sessionDays * 24 * 60 * 60 * 1000));
     res.json({ user: { username: admin.username } });
@@ -467,6 +629,25 @@ export function createApp({
     const admin = getSessionAdmin(db, req.cookies?.[SESSION_COOKIE]);
     res.set('Cache-Control', 'no-store');
     res.json({ user: admin ? { username: admin.username } : null });
+  });
+
+  app.post('/api/auth/reset-password', resetLimiter, async (req, res) => {
+    if (req.get('X-Requested-With') !== 'XMLHttpRequest') {
+      throw new HttpError(403, 'Запрос отклонён.');
+    }
+    const { token, password } = req.body ?? {};
+    if (!validatePassword(password)) {
+      throw new HttpError(
+        422,
+        `Новый пароль должен содержать не менее ${PASSWORD_MIN_LENGTH} символов и не более 72 байт.`,
+        { password: 'Выберите более длинный пароль.' },
+      );
+    }
+    if (!(await consumePasswordResetToken(db, token, password))) {
+      throw new HttpError(400, 'Ссылка недействительна или срок её действия истёк. Запросите новую ссылку.');
+    }
+    res.set('Cache-Control', 'no-store');
+    res.json({ ok: true });
   });
 
   // ---------- Admin: products ----------
@@ -508,6 +689,7 @@ export function createApp({
         images: 'Главное фото не найдено среди загруженных.',
       });
     }
+    const imageColors = parseImageColors(data.imageColors, order, fields.colors);
 
     const saved = await saveUploadedImages(files, cfg.uploadDir);
     const now = new Date().toISOString();
@@ -518,8 +700,8 @@ export function createApp({
       const info = db
         .prepare(
           `INSERT INTO products
-            (slug, name, price, description, material, category_id, in_stock, stock_status, is_popular, sizes, colors, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            (slug, name, price, description, material, category_id, in_stock, stock_status, is_popular, sizes, colors, colors_input, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
         .run(
           slug,
@@ -533,14 +715,15 @@ export function createApp({
           fields.isPopular ? 1 : 0,
           JSON.stringify(fields.sizes),
           JSON.stringify(fields.colors),
+          fields.colorsInput,
           now,
           now,
         );
       productId = Number(info.lastInsertRowid);
       const insertImage = db.prepare(
         `INSERT INTO product_images
-          (product_id, filename, card_filename, width, height, position, is_main, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+          (product_id, filename, card_filename, width, height, position, is_main, color, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       );
       order.forEach((ref, position) => {
         const image = saved[ref.index];
@@ -552,6 +735,7 @@ export function createApp({
           image.height,
           position,
           ref.ref === mainRef.ref ? 1 : 0,
+          imageColors[position],
           now,
         );
       });
@@ -621,6 +805,7 @@ export function createApp({
         images: 'Выберите главное фото из списка.',
       });
     }
+    const imageColors = parseImageColors(data.imageColors, order, fields.colors, existing.images);
 
     const saved = files.length > 0 ? await saveUploadedImages(files, cfg.uploadDir) : [];
     const toRemove = existing.images.filter((image) => !keptExisting.has(image.id));
@@ -636,7 +821,7 @@ export function createApp({
       db.prepare(
         `UPDATE products
          SET name = ?, price = ?, description = ?, material = ?, category_id = ?, in_stock = ?, stock_status = ?, is_popular = ?,
-             sizes = ?, colors = ?, updated_at = ?
+             sizes = ?, colors = ?, colors_input = ?, updated_at = ?
          WHERE id = ?`,
       ).run(
         fields.name,
@@ -649,6 +834,7 @@ export function createApp({
         fields.isPopular ? 1 : 0,
         JSON.stringify(fields.sizes),
         JSON.stringify(fields.colors),
+        fields.colorsInput,
         now,
         id,
       );
@@ -656,17 +842,17 @@ export function createApp({
       for (const image of toRemove) deleteImage.run(image.id, id);
 
       const updateImage = db.prepare(
-        'UPDATE product_images SET position = ?, is_main = ? WHERE id = ? AND product_id = ?',
+        'UPDATE product_images SET position = ?, is_main = ?, color = ? WHERE id = ? AND product_id = ?',
       );
       const insertImage = db.prepare(
         `INSERT INTO product_images
-          (product_id, filename, card_filename, width, height, position, is_main, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+          (product_id, filename, card_filename, width, height, position, is_main, color, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       );
       order.forEach((ref, position) => {
         const isMain = ref.ref === mainRef.ref ? 1 : 0;
         if (ref.kind === 'existing') {
-          updateImage.run(position, isMain, ref.index, id);
+          updateImage.run(position, isMain, imageColors[position], ref.index, id);
         } else {
           const image = saved[ref.index];
           insertImage.run(
@@ -677,6 +863,7 @@ export function createApp({
             image.height,
             position,
             isMain,
+            imageColors[position],
             now,
           );
         }
@@ -695,7 +882,7 @@ export function createApp({
       throw error;
     }
 
-    await deleteImageFiles(cfg.uploadDir, toRemoveFiles);
+    await deleteImageFiles(cfg.uploadDir, filesWithoutOrderReferences(db, toRemoveFiles));
     res.json({ product: getProductById(db, id) });
   });
 
@@ -731,7 +918,7 @@ export function createApp({
     const images = db.prepare('SELECT filename, card_filename FROM product_images WHERE product_id = ?').all(id);
     const result = db.prepare('DELETE FROM products WHERE id = ?').run(id);
     if (result.changes === 0) throw new HttpError(404, 'Товар не найден.');
-    await deleteImageFiles(cfg.uploadDir, images);
+    await deleteImageFiles(cfg.uploadDir, filesWithoutOrderReferences(db, images));
     res.json({ ok: true });
   });
 
@@ -849,6 +1036,13 @@ export function createApp({
       if (req.method !== 'GET' && req.method !== 'HEAD') return next();
       if (req.path.startsWith('/api/') || req.path.startsWith('/uploads/')) return next();
       if (path.extname(req.path)) return next();
+      if (
+        (req.path === '/admin' || req.path.startsWith('/admin/')) &&
+        !['/admin/login', '/admin/reset-password'].includes(req.path) &&
+        !getSessionAdmin(db, req.cookies?.[SESSION_COOKIE])
+      ) {
+        return res.redirect(302, '/admin/login');
+      }
       res.setHeader('Cache-Control', 'no-cache');
       res.sendFile(indexHtmlPath);
     });

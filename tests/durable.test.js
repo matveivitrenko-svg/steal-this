@@ -72,7 +72,7 @@ test('durable sync commits the database and uploads to a git remote and skips un
     };
     db = openDatabase(cfg.dbPath);
     const now = new Date().toISOString();
-    db.prepare('INSERT INTO categories (name, created_at) VALUES (?, ?)').run('Кроссовки', now);
+    db.prepare('UPDATE categories SET created_at = ? WHERE name = ?').run(now, 'Обувь');
     await fsp.writeFile(path.join(uploadDir, 'photo.webp'), Buffer.from('webp-bytes-1'));
 
     durable = createDurableSync({ cfg, db, logger: silentLogger });
@@ -87,13 +87,22 @@ test('durable sync commits the database and uploads to a git remote and skips un
     assert.equal(fs.existsSync(path.join(verify, 'README.md')), false);
     assert.equal(fs.existsSync(path.join(verify, 'steal.db')), true);
     assert.equal(fs.readFileSync(path.join(verify, 'uploads', 'photo.webp'), 'utf8'), 'webp-bytes-1');
-    assert.deepEqual(readCategories(path.join(verify, 'steal.db')), ['Кроссовки']);
+    assert.deepEqual(readCategories(path.join(verify, 'steal.db')), [
+      'Обувь',
+      'Одежда',
+      'Аксессуары',
+      'Головные уборы',
+      'Верхняя одежда',
+      'Нижняя одежда',
+      'Носки',
+      'Сумки',
+    ]);
 
     durable.notify();
     await durable.flush();
     assert.equal(durable.status().lastCommit, firstCommit, 'unchanged data must not create a commit');
 
-    db.prepare('UPDATE categories SET name = ? WHERE name = ?').run('Обувь', 'Кроссовки');
+    db.prepare('UPDATE categories SET name = ? WHERE name = ?').run('Изменённая обувь', 'Обувь');
     await fsp.writeFile(path.join(uploadDir, 'photo-2.webp'), Buffer.from('webp-bytes-2'));
     durable.notify();
     await durable.flush();
@@ -103,7 +112,16 @@ test('durable sync commits the database and uploads to a git remote and skips un
     const verify2 = path.join(tmp, 'verify-2');
     git(['clone', '-q', bare, verify2], tmp);
     assert.equal(fs.readFileSync(path.join(verify2, 'uploads', 'photo-2.webp'), 'utf8'), 'webp-bytes-2');
-    assert.deepEqual(readCategories(path.join(verify2, 'steal.db')), ['Обувь']);
+    assert.deepEqual(readCategories(path.join(verify2, 'steal.db')), [
+      'Изменённая обувь',
+      'Одежда',
+      'Аксессуары',
+      'Головные уборы',
+      'Верхняя одежда',
+      'Нижняя одежда',
+      'Носки',
+      'Сумки',
+    ]);
   } finally {
     durable?.stop();
     db?.close();

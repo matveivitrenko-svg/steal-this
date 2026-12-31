@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type CSSProperties,
@@ -80,8 +81,21 @@ export function ProductModal() {
 
   useDialog(dialogRef, true, close);
 
-  const total = product?.images.length ?? 0;
-  const active = product && total > 0 ? product.images[((index % total) + total) % total] : null;
+  const galleryIndexes = useMemo(() => {
+    const allIndexes = product ? product.images.map((_, imageIndex) => imageIndex) : [];
+    if (!product || !selectedColor) return allIndexes;
+    const matchingIndexes = allIndexes.filter(
+      (imageIndex) => product.images[imageIndex].color === selectedColor,
+    );
+    if (matchingIndexes.length > 0) return matchingIndexes;
+    // Legacy products with no photo-color metadata keep their shared gallery.
+    // Never fall back to another mapped color's photos.
+    return product.images.some((image) => image.color) ? [] : allIndexes;
+  }, [product, selectedColor]);
+  const total = galleryIndexes.length;
+  const activePosition = Math.max(0, galleryIndexes.indexOf(index));
+  const activeImageIndex = galleryIndexes[activePosition];
+  const active = product && activeImageIndex !== undefined ? product.images[activeImageIndex] : null;
 
   useEffect(() => {
     if (!product) return;
@@ -101,33 +115,45 @@ export function ProductModal() {
     }
   }, [product]);
 
+  useEffect(() => {
+    if (galleryIndexes.length > 0 && !galleryIndexes.includes(index)) {
+      setIndex(galleryIndexes[0]);
+      setDragOffset(0);
+    }
+  }, [galleryIndexes, index]);
+
   const go = useCallback(
     (delta: number) => {
       if (!total) return;
       setDirection(delta > 0 ? 'next' : 'prev');
-      setIndex((current) => (current + delta + total) % total);
+      const currentPosition = Math.max(0, galleryIndexes.indexOf(index));
+      setIndex(galleryIndexes[(currentPosition + delta + total) % total]);
       setDragOffset(0);
     },
-    [total],
+    [galleryIndexes, index, total],
   );
 
   useEffect(() => {
     if (!product || total === 0) return;
-    const preloadIndexes = [(index + 1) % total, (index - 1 + total) % total];
+    const preloadIndexes = [
+      galleryIndexes[(activePosition + 1) % total],
+      galleryIndexes[(activePosition - 1 + total) % total],
+    ];
     for (const preloadIndex of preloadIndexes) {
       const preload = new Image();
       preload.src = product.images[preloadIndex].url;
     }
-  }, [index, product, total]);
+  }, [activePosition, galleryIndexes, product, total]);
 
   useEffect(() => {
     const container = thumbsRef.current;
     if (!container) return;
-    const thumb = container.children[index] as HTMLElement | undefined;
+    const thumbPosition = galleryIndexes.indexOf(index);
+    const thumb = container.children[thumbPosition] as HTMLElement | undefined;
     if (!thumb) return;
     const left = thumb.offsetLeft - (container.clientWidth - thumb.clientWidth) / 2;
     container.scrollTo({ left: Math.max(0, left), behavior: 'smooth' });
-  }, [index, product?.id]);
+  }, [galleryIndexes, index, product?.id]);
 
   const selectImage = (nextIndex: number) => {
     if (nextIndex === index) return;
@@ -173,7 +199,7 @@ export function ProductModal() {
       }
     }
     if (drag.axis !== 'x') return;
-    const atEdge = (index === 0 && dx > 0) || (index === total - 1 && dx < 0);
+    const atEdge = (activePosition === 0 && dx > 0) || (activePosition === total - 1 && dx < 0);
     setDragOffset(atEdge ? dx * 0.3 : dx);
   };
 
@@ -205,6 +231,10 @@ export function ProductModal() {
       firstColor?.focus();
       return;
     }
+    if (selectedColor && galleryIndexes.length === 0) {
+      setColorError(true);
+      return;
+    }
     if (product.sizes.length > 0 && !selectedSize) {
       setSizeError(true);
       const firstSize = dialogRef.current?.querySelector<HTMLButtonElement>('.pdp-size');
@@ -216,6 +246,7 @@ export function ProductModal() {
       product.sizes.length > 0 ? selectedSize : null,
       product.colors.length > 0 ? selectedColor : null,
       1,
+      active?.id,
     );
     showToast('Товар добавлен в корзину', {
       variant: 'success',
@@ -310,7 +341,7 @@ export function ProductModal() {
                       key={active.id}
                       ref={zoomRef}
                       src={active.url}
-                      alt={`${product.name} — фото ${index + 1} из ${total}`}
+                       alt={`${product.name} — фото ${activePosition + 1} из ${total}`}
                       viewportClassName="pdp-zoom-viewport"
                       imageClassName={cx(
                         'pdp-slide__img',
@@ -325,7 +356,7 @@ export function ProductModal() {
 
                 <div className="pdp-stage__top">
                   <span className="pdp-counter">
-                    <b>{String(index + 1).padStart(2, '0')}</b>
+                    <b>{String(activePosition + 1).padStart(2, '0')}</b>
                     <span>/ {String(total).padStart(2, '0')}</span>
                   </span>
                   {newestIds.has(product.id) && <span className="badge badge--new">NEW</span>}
@@ -360,19 +391,22 @@ export function ProductModal() {
                   role="tablist"
                   aria-label="Все фотографии товара"
                 >
-                  {product.images.map((image, imageIndex) => (
+                  {galleryIndexes.map((imageIndex, visibleIndex) => {
+                    const image = product.images[imageIndex];
+                    return (
                     <button
                       key={image.id}
                       type="button"
                       role="tab"
                       aria-selected={imageIndex === index}
-                      aria-label={`Фото ${imageIndex + 1} из ${total}`}
+                      aria-label={`Фото ${visibleIndex + 1} из ${total}${image.color ? `, цвет ${image.color}` : ''}`}
                       className={cx('pdp-thumb', imageIndex === index && 'is-active')}
                       onClick={() => selectImage(imageIndex)}
                     >
                       <img src={image.cardUrl} alt="" loading="lazy" draggable={false} />
                     </button>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </div>
@@ -414,6 +448,16 @@ export function ProductModal() {
                         onClick={() => {
                           setSelectedColor(color);
                           setColorError(false);
+                          const matchingImageIndex = product.images.findIndex(
+                            (image) => image.color === color,
+                          );
+                          const hasColorAssignments = product.images.some((image) => image.color);
+                          const genericImageIndex = hasColorAssignments
+                            ? -1
+                            : product.images.findIndex((image) => !image.color);
+                          const chosenImageIndex =
+                            matchingImageIndex >= 0 ? matchingImageIndex : genericImageIndex;
+                          if (chosenImageIndex >= 0) setIndex(chosenImageIndex);
                         }}
                       >
                         <i
@@ -427,7 +471,9 @@ export function ProductModal() {
                   </div>
                   {colorError && (
                     <p className="pdp-sizes__error" role="alert">
-                      Пожалуйста, выберите цвет
+                      {!selectedColor
+                        ? 'Пожалуйста, выберите цвет'
+                        : 'Для выбранного цвета пока нет фотографий'}
                     </p>
                   )}
                 </fieldset>
@@ -599,9 +645,12 @@ export function ProductModal() {
     {lightboxOpen && product && active && (
       <ProductLightbox
         productName={product.name}
-        images={product.images}
-        index={index}
-        onNavigate={selectImage}
+        images={galleryIndexes.map((imageIndex) => product.images[imageIndex])}
+        index={activePosition}
+        onNavigate={(visibleIndex) => {
+          const imageIndex = galleryIndexes[visibleIndex];
+          if (imageIndex !== undefined) selectImage(imageIndex);
+        }}
         onClose={() => setLightboxOpen(false)}
       />
     )}

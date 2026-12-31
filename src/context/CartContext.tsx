@@ -24,6 +24,7 @@ interface CartContextValue {
     size: string | null,
     color?: string | null,
     quantity?: number,
+    imageId?: number | null,
   ) => void;
   updateQuantity: (key: string, quantity: number) => void;
   removeItem: (key: string) => void;
@@ -48,6 +49,7 @@ function readStoredCart(): CartItem[] {
         typeof value.name === 'string' &&
         typeof value.price === 'number' &&
         typeof value.image === 'string' &&
+        (value.imageId === undefined || value.imageId === null || typeof value.imageId === 'number') &&
         (value.size === null || typeof value.size === 'string') &&
         (value.color === null || typeof value.color === 'string') &&
         typeof value.quantity === 'number' &&
@@ -75,8 +77,29 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const closeCart = useCallback(() => setIsOpen(false), []);
 
   const addItem = useCallback(
-    (product: Product, size: string | null, color: string | null = null, quantity = 1) => {
-      const key = `${product.id}:${size ?? ''}:${color ?? ''}`;
+    (
+      product: Product,
+      size: string | null,
+      color: string | null = null,
+      quantity = 1,
+      selectedImageId?: number | null,
+    ) => {
+      const hasColorAssignments = product.images.some((image) => image.color);
+      const requestedImage = product.images.find((image) => image.id === selectedImageId);
+      const requestedImageMatchesColor =
+        requestedImage &&
+        (!color
+          ? !requestedImage.color
+          : hasColorAssignments
+            ? requestedImage.color === color
+            : !requestedImage.color || requestedImage.color === color);
+      const selectedImage =
+        (requestedImageMatchesColor ? requestedImage : undefined) ??
+        (color ? product.images.find((image) => image.color === color) : undefined) ??
+        (!hasColorAssignments ? product.images.find((image) => image.isMain) ?? product.images[0] : undefined);
+      if (color && hasColorAssignments && !selectedImage) return;
+      const imageId = selectedImage?.id ?? null;
+      const key = `${product.id}:${size ?? ''}:${color ?? ''}:${imageId ?? ''}`;
       setItems((prev) => {
         const existing = prev.find((item) => item.key === key);
         if (existing) {
@@ -94,7 +117,8 @@ export function CartProvider({ children }: { children: ReactNode }) {
             slug: product.slug,
             name: product.name,
             price: product.price,
-            image: product.mainImage,
+            image: selectedImage?.cardUrl ?? product.mainImage,
+            imageId,
             size,
             color,
             quantity: Math.min(MAX_ITEM_QUANTITY, Math.max(1, quantity)),

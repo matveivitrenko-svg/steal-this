@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { Menu, Search, Send, ShoppingBag } from 'lucide-react';
 import { useCart } from '../context/CartContext';
@@ -6,8 +6,13 @@ import { TELEGRAM_CHANNEL_LABEL, TELEGRAM_CHANNEL_URL } from '../lib/contacts';
 import { cx } from '../lib/format';
 import { CurrencySwitcher } from './CurrencySwitcher';
 import { Logo } from './Logo';
-import { MobileMenu } from './MobileMenu';
-import { SearchOverlay } from './SearchOverlay';
+
+const MobileMenu = lazy(() =>
+  import('./MobileMenu').then((module) => ({ default: module.MobileMenu })),
+);
+const SearchOverlay = lazy(() =>
+  import('./SearchOverlay').then((module) => ({ default: module.SearchOverlay })),
+);
 
 const NAV = [
   { to: '/catalog', label: 'Каталог', match: 'catalog' },
@@ -104,7 +109,7 @@ export function Header() {
               aria-label={`Открыть корзину, товаров: ${count}`}
               onClick={openCart}
             >
-              <ShoppingBag size={27} strokeWidth={2} aria-hidden="true" />
+              <ShoppingBag size={23} strokeWidth={1.8} aria-hidden="true" />
               {count > 0 && (
                 <span className="cart-badge" aria-hidden="true">
                   {count > 99 ? '99+' : count}
@@ -126,8 +131,10 @@ export function Header() {
         </div>
       </header>
 
-      <SearchOverlay open={searchOpen} onClose={() => setSearchOpen(false)} />
-      <MobileMenu open={menuOpen} onClose={() => setMenuOpen(false)} />
+      <Suspense fallback={null}>
+        {searchOpen && <SearchOverlay open onClose={() => setSearchOpen(false)} />}
+        {menuOpen && <MobileMenu open onClose={() => setMenuOpen(false)} />}
+      </Suspense>
     </>
   );
 }

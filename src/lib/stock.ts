@@ -18,7 +18,15 @@ export function normalizeStockStatus(value: unknown): StockStatus | null {
 }
 
 export function productStockStatus(product: Pick<Product, 'stockStatus' | 'inStock'>): StockStatus {
-  return normalizeStockStatus(product.stockStatus) ?? (product.inStock ? 'in_stock' : 'out_of_stock');
+  const explicitStatus = normalizeStockStatus(product.stockStatus);
+  if (explicitStatus) return explicitStatus;
+
+  // Keep compatibility with legacy responses that omitted the status, but fail
+  // closed for unknown non-empty values and non-boolean availability flags.
+  if (typeof product.stockStatus === 'string' && product.stockStatus.trim()) {
+    return 'out_of_stock';
+  }
+  return product.inStock === true ? 'in_stock' : 'out_of_stock';
 }
 
 export function isOrderableStockStatus(status: StockStatus): boolean {

@@ -12,8 +12,6 @@ import {
   ArrowRight,
   ArrowUpRight,
   Check,
-  Copy,
-  CreditCard,
   Loader2,
   Minus,
   Plus,
@@ -37,13 +35,6 @@ import type { DeliveryMethod, OrderReceipt, PaymentMethod } from '../types';
 
 type Step = 'cart' | 'checkout' | 'success';
 
-const BANK_TRANSFER_CARD = {
-  number: '9112389082605562',
-  formattedNumber: '9112 3890 8260 5562',
-  holder: 'NIKITA KOVALEVSKIS',
-  expires: '12/29',
-} as const;
-
 interface CheckoutForm {
   name: string;
   phone: string;
@@ -64,7 +55,7 @@ const EMPTY_FORM: CheckoutForm = {
   city: '',
   address: '',
   comment: '',
-  paymentMethod: 'transfer',
+  paymentMethod: 'manager',
   consent: false,
 };
 
@@ -80,7 +71,7 @@ export function CartDrawer() {
     clearCart,
   } = useCart();
   const { refreshStore } = useStore();
-  const { formatPrice, formatUsdPrice } = useCurrency();
+  const { formatPrice } = useCurrency();
   const navigate = useNavigate();
 
   const drawerRef = useRef<HTMLElement>(null);
@@ -92,15 +83,6 @@ export function CartDrawer() {
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const submitLockRef = useRef(false);
-  const [copiedPaymentDetail, setCopiedPaymentDetail] = useState<string | null>(null);
-  const copyTimerRef = useRef<number | null>(null);
-
-  useEffect(
-    () => () => {
-      if (copyTimerRef.current) window.clearTimeout(copyTimerRef.current);
-    },
-    [],
-  );
 
   const handleClose = useCallback(() => {
     if (submitting) return;
@@ -150,102 +132,6 @@ export function CartDrawer() {
     setErrors({});
   };
 
-  const copyPaymentDetail = async (detailId: string, value: string) => {
-    const fallbackCopy = () => {
-      const textarea = document.createElement('textarea');
-      textarea.value = value;
-      textarea.setAttribute('readonly', '');
-      textarea.style.position = 'fixed';
-      textarea.style.opacity = '0';
-      document.body.appendChild(textarea);
-      textarea.select();
-      const copied = document.execCommand('copy');
-      document.body.removeChild(textarea);
-      return copied;
-    };
-
-    try {
-      let copied = false;
-      if (navigator.clipboard?.writeText) {
-        try {
-          await navigator.clipboard.writeText(value);
-          copied = true;
-        } catch {
-          copied = fallbackCopy();
-        }
-      } else {
-        copied = fallbackCopy();
-      }
-      if (!copied) throw new Error('copy failed');
-      setCopiedPaymentDetail(detailId);
-      if (copyTimerRef.current) window.clearTimeout(copyTimerRef.current);
-      copyTimerRef.current = window.setTimeout(() => setCopiedPaymentDetail(null), 2000);
-    } catch {
-      setCopiedPaymentDetail(null);
-    }
-  };
-
-  const bankTransferDetails = (amount: number, orderNumber?: string) => (
-    <div className="bank-transfer" data-testid="bank-transfer-details">
-      <div className="bank-transfer__amount">
-        <span>Итого к оплате</span>
-        <b>{formatPrice(amount)}</b>
-        <small>Сумма перевода: {formatUsdPrice(amount)}</small>
-      </div>
-      <dl className="bank-transfer__details">
-        <div className="bank-transfer__card">
-          <dt>Номер карты</dt>
-          <dd>
-            <code>{BANK_TRANSFER_CARD.formattedNumber}</code>
-            <button
-              type="button"
-              className="payment-detail__copy bank-transfer__copy"
-              onClick={() =>
-                void copyPaymentDetail('bank-card', BANK_TRANSFER_CARD.number)
-              }
-              aria-label="Скопировать номер карты"
-            >
-              {copiedPaymentDetail === 'bank-card' ? (
-                <Check size={15} aria-hidden="true" />
-              ) : (
-                <Copy size={15} aria-hidden="true" />
-              )}
-              {copiedPaymentDetail === 'bank-card' ? 'Скопировано' : 'Скопировать'}
-            </button>
-          </dd>
-        </div>
-        <div>
-          <dt>Владелец</dt>
-          <dd>{BANK_TRANSFER_CARD.holder}</dd>
-        </div>
-        <div>
-          <dt>Срок действия</dt>
-          <dd>{BANK_TRANSFER_CARD.expires}</dd>
-        </div>
-        {orderNumber && (
-          <div>
-            <dt>Номер заказа</dt>
-            <dd>{orderNumber}</dd>
-          </div>
-        )}
-      </dl>
-      <p className="bank-transfer__instruction">
-        Переведите точную сумму на карту. После оплаты отправьте чек менеджеру в Telegram
-        {orderNumber ? ` и укажите номер заказа ${orderNumber}.` : ' и укажите номер заказа из подтверждения.'}
-      </p>
-      <a
-        className="pay-telegram-link bank-transfer__telegram"
-        href={TELEGRAM_MANAGER_URL}
-        target="_blank"
-        rel="noopener noreferrer"
-      >
-        <Send size={16} aria-hidden="true" />
-        Отправить чек менеджеру {TELEGRAM_MANAGER_LABEL}
-        <ArrowUpRight size={15} aria-hidden="true" />
-      </a>
-    </div>
-  );
-
   const validate = (): Record<string, string> => {
     const next: Record<string, string> = {};
     if (form.name.trim().length < 2) next.name = 'Укажите имя и фамилию.';
@@ -294,6 +180,7 @@ export function CartDrawer() {
             productId: item.productId,
             size: item.size,
             color: item.color,
+            imageId: item.imageId,
             quantity: item.quantity,
           })),
         }),
@@ -591,64 +478,38 @@ export function CartDrawer() {
                   <div
                     className={cx(
                       'radio-card pay-option',
-                      form.paymentMethod === 'transfer' && 'is-active',
+                      form.paymentMethod === 'manager' && 'is-active',
                     )}
-                    data-testid="payment-transfer"
+                    data-testid="payment-manager"
                   >
                     <label className="pay-option__label">
                       <input
                         type="radio"
                         name="paymentMethod"
-                        value="transfer"
+                        value="manager"
                         className="pay-option__radio"
-                        checked={form.paymentMethod === 'transfer'}
-                        onChange={() => updateField('paymentMethod', 'transfer')}
+                        checked={form.paymentMethod === 'manager'}
+                        onChange={() => updateField('paymentMethod', 'manager')}
                       />
-                      <CreditCard size={20} aria-hidden="true" />
+                      <Send size={20} aria-hidden="true" />
                       <span>
-                        <b>Оплата переводом</b>
-                        <small>Перевод на карту по реквизитам ниже</small>
-                      </span>
-                    </label>
-                    {form.paymentMethod === 'transfer' && bankTransferDetails(total)}
-                  </div>
-
-                  <div
-                    className={cx(
-                      'radio-card pay-option',
-                      form.paymentMethod === 'card' && 'is-active',
-                    )}
-                    data-testid="payment-card"
-                  >
-                    <label className="pay-option__label">
-                      <input
-                        type="radio"
-                        name="paymentMethod"
-                        value="card"
-                        className="pay-option__radio"
-                        checked={form.paymentMethod === 'card'}
-                        onChange={() => updateField('paymentMethod', 'card')}
-                      />
-                      <CreditCard size={20} aria-hidden="true" />
-                      <span>
-                        <b>Оплатить другим способом</b>
-                        <small>Уточните у менеджера варианты оплаты в Telegram</small>
+                        <b>Вариант оплаты уточнить у менеджера в Telegram</b>
+                        <small>Менеджер сообщит доступные варианты после оформления заказа</small>
                       </span>
                     </label>
                     <div className="pay-card-details">
                       <p>
-                        Напишите менеджеру, укажите номер заказа и уточните доступный способ оплаты.
+                        После оформления заказа свяжитесь с менеджером и уточните способ оплаты.
                       </p>
                       <a
                         className="pay-telegram-link"
                         href={TELEGRAM_MANAGER_URL}
                         target="_blank"
                         rel="noopener noreferrer"
-                        data-testid="payment-card-link"
-                        onClick={() => updateField('paymentMethod', 'card')}
+                        data-testid="payment-manager-link"
                       >
                         <Send size={16} aria-hidden="true" />
-                        Оплатить другим способом · {TELEGRAM_MANAGER_LABEL}
+                        Написать менеджеру · {TELEGRAM_MANAGER_LABEL}
                         <ArrowUpRight size={15} aria-hidden="true" />
                       </a>
                     </div>
@@ -688,24 +549,18 @@ export function CartDrawer() {
               <p className="eyebrow">Заказ оформлен</p>
               <h3>Спасибо! Заказ {receipt.number} принят.</h3>
               <p className="cart-success__text">
-                {receipt.paymentMethod === 'transfer'
-                  ? 'Переведите итоговую сумму по реквизитам и отправьте менеджеру чек вместе с номером заказа.'
-                  : 'Чтобы оплатить другим способом, напишите менеджеру в Telegram и сообщите номер заказа.'}
+                'Напишите менеджеру в Telegram и сообщите номер заказа, чтобы уточнить доступный вариант оплаты.'
               </p>
-              {receipt.paymentMethod === 'transfer' ? (
-                bankTransferDetails(receipt.total, receipt.number)
-              ) : receipt.paymentMethod === 'card' ? (
-                <a
-                  className="pay-telegram-link cart-success__pay-link"
-                  href={TELEGRAM_MANAGER_URL}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  <Send size={16} aria-hidden="true" />
-                  {TELEGRAM_MANAGER_LABEL}
-                  <ArrowUpRight size={15} aria-hidden="true" />
-                </a>
-              ) : null}
+              <a
+                className="pay-telegram-link cart-success__pay-link"
+                href={TELEGRAM_MANAGER_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <Send size={16} aria-hidden="true" />
+                {TELEGRAM_MANAGER_LABEL} · заказ {receipt.number}
+                <ArrowUpRight size={15} aria-hidden="true" />
+              </a>
               <dl className="cart-success__summary">
                 <div>
                   <dt>Номер заказа</dt>
@@ -745,7 +600,7 @@ export function CartDrawer() {
             </button>
             <p className="cart-secure">
               <ShieldCheck size={15} aria-hidden="true" />
-              Оплата переводом или через менеджера · возврат и обмен 1 месяц
+              Вариант оплаты уточняется у менеджера · возврат и обмен 1 месяц
             </p>
           </footer>
         )}

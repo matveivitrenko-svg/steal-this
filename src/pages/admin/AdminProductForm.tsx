@@ -36,7 +36,7 @@ const STOCK_DESCRIPTIONS: Record<StockStatus, string> = {
   out_of_stock: 'Товар останется в каталоге с пометкой «Нет в наличии», покупка недоступна.',
 };
 
-const MAX_IMAGES = 12;
+const MAX_IMAGES = 50;
 const MAX_IMAGE_MB = 12;
 const MAX_IMAGE_BYTES = MAX_IMAGE_MB * 1024 * 1024;
 const ACCEPTED_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/avif'];
@@ -49,6 +49,7 @@ interface GalleryItem {
   id?: number;
   newIndex?: number;
   file?: File;
+  color: string | null;
 }
 
 const inputId = (name: string) => `product-${name}`;
@@ -131,6 +132,7 @@ export default function AdminProductForm() {
         ref: `existing:${image.id}`,
         id: image.id,
         url: image.cardUrl,
+        color: image.color ?? null,
       }));
       setGallery(items);
       const main = items.find((item) => product.images.find((image) => image.id === item.id)?.isMain);
@@ -196,6 +198,7 @@ export default function AdminProductForm() {
           newIndex,
           file,
           url,
+          color: null,
         };
       });
       setGallery([...gallery, ...added]);
@@ -257,7 +260,7 @@ export default function AdminProductForm() {
     if (description.trim().length > 3000) errors.description = 'Не более 3000 символов.';
 
     const normalizedMaterial = material.trim().replace(/\s+/g, ' ');
-    if (normalizedMaterial.length > 160) errors.material = 'Не более 160 символов.';
+    if (material.length > 500) errors.material = 'Не более 500 символов.';
 
     const sizes = sizesText
       .split(',')
@@ -275,8 +278,14 @@ export default function AdminProductForm() {
         list.findIndex((other) => other.toLocaleLowerCase('ru-RU') === color.toLocaleLowerCase('ru-RU')) ===
         index,
     );
-    if (colors.length > 16) errors.colors = 'Не более 16 цветов.';
-    else if (colors.some((color) => color.length > 32)) errors.colors = 'Каждый цвет — не длиннее 32 символов.';
+    if (colorsText.length > 150) errors.colors = 'Не более 150 символов суммарно.';
+    else if (colors.length > 16) errors.colors = 'Не более 16 цветов.';
+    else if (colors.some((color) => color.length > 150)) errors.colors = 'Каждый цвет — не длиннее 150 символов.';
+
+    const hasColorAssignments = gallery.some((item) => item.color);
+    if (hasColorAssignments && colors.some((color) => !gallery.some((item) => item.color === color))) {
+      errors.images = 'Привяжите к каждому цвету хотя бы одну фотографию.';
+    }
 
     if (gallery.length === 0) {
       errors.images = 'Добавьте хотя бы одну фотографию.';
@@ -346,6 +355,7 @@ export default function AdminProductForm() {
       inStock: stockStatus !== 'out_of_stock',
       isPopular,
       imageOrder: orderRefs,
+      imageColors: gallery.map((item) => (colors.includes(item.color ?? '') ? item.color : null)),
       mainRef: mappedMain,
     };
 
@@ -418,6 +428,12 @@ export default function AdminProductForm() {
   const remainingSlots = MAX_IMAGES - gallery.length;
   const noCategories = categories.length === 0;
   const previewPrice = Number(price);
+  const configuredColors = colorsText
+    .split(',')
+    .map((color) => color.trim().replace(/\s+/g, ' '))
+    .filter((color, index, list) =>
+      color && list.findIndex((other) => other.toLocaleLowerCase('ru-RU') === color.toLocaleLowerCase('ru-RU')) === index,
+    );
 
   return (
     <div className="admin-page admin-page--form">
@@ -602,7 +618,7 @@ export default function AdminProductForm() {
                       clearFieldError('material');
                     }}
                     placeholder="Например, 100% хлопок, полиэстер, флис"
-                    maxLength={161}
+                    maxLength={500}
                     aria-invalid={Boolean(fieldErrors.material)}
                     aria-describedby={fieldErrors.material ? 'product-material-error' : undefined}
                   />
@@ -611,7 +627,7 @@ export default function AdminProductForm() {
                       {fieldErrors.material}
                     </span>
                   ) : (
-                    <span className="field__hint">{material.trim().length} / 160 символов</span>
+                    <span className="field__hint">{material.length} / 500 символов</span>
                   )}
                 </label>
               </div>
@@ -631,18 +647,30 @@ export default function AdminProductForm() {
                     type="text"
                     value={colorsText}
                     onChange={(event) => {
-                      setColorsText(event.target.value);
+                      const nextText = event.target.value;
+                      const nextColors = nextText
+                        .split(',')
+                        .map((color) => color.trim().replace(/\s+/g, ' '))
+                        .filter(Boolean);
+                      setColorsText(nextText);
+                      setGallery((current) =>
+                        current.map((item) => ({
+                          ...item,
+                          color: item.color && nextColors.includes(item.color) ? item.color : null,
+                        })),
+                      );
                       clearFieldError('colors');
                     }}
                     placeholder="Белый, Чёрный, Красный"
+                    maxLength={150}
                     aria-invalid={Boolean(fieldErrors.colors)}
                   />
                   {fieldErrors.colors ? (
                     <span className="field__error">{fieldErrors.colors}</span>
                   ) : (
                     <span className="field__hint">
-                      Через запятую. Покупатель выберет один цвет в карточке товара. Оставьте пустым,
-                      если цвет не нужен.
+                      {colorsText.length} / 150 символов. Через запятую; покупатель выберет цвет, а фото можно
+                      связать с ним ниже.
                     </span>
                   )}
                 </label>
@@ -871,6 +899,29 @@ export default function AdminProductForm() {
                               <Trash2 size={15} aria-hidden="true" />
                             </button>
                           </div>
+                          {configuredColors.length > 0 && (
+                            <label className="media-tile__color">
+                              <span>Цвет фото</span>
+                              <select
+                                className="input"
+                                value={configuredColors.includes(item.color ?? '') ? item.color ?? '' : ''}
+                                onChange={(event) => {
+                                  const color = event.target.value || null;
+                                  setGallery((current) =>
+                                    current.map((entry) =>
+                                      entry.key === item.key ? { ...entry, color } : entry,
+                                    ),
+                                  );
+                                }}
+                                aria-label={`Цвет фотографии ${index + 1}`}
+                              >
+                                <option value="">Для всех цветов</option>
+                                {configuredColors.map((color) => (
+                                  <option key={color} value={color}>{color}</option>
+                                ))}
+                              </select>
+                            </label>
+                          )}
                         </li>
                       );
                     })}

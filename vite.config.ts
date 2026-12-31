@@ -19,6 +19,24 @@ export default defineConfig(({ mode }) => {
     build: {
       outDir: 'dist',
       sourcemap: false,
+      rolldownOptions: {
+        output: {
+          codeSplitting: {
+            // Route-level lazy imports otherwise emit dozens of tiny shared icon
+            // chunks (measured at ~11.5 KB total). Keep one small icon chunk to
+            // avoid request overhead without pulling page code into the entry.
+            groups: [
+              {
+                name: 'lucide-icons',
+                test: /node_modules[\\/]lucide-react[\\/]dist[\\/]esm[\\/]icons[\\/]/,
+                minSize: 1024,
+                entriesAware: false,
+                includeDependenciesRecursively: false,
+              },
+            ],
+          },
+        },
+      },
     },
   };
 });

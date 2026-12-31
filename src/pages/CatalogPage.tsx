@@ -7,7 +7,6 @@ import {
 } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
-  Check,
   ChevronDown,
   ChevronRight,
   RefreshCw,
@@ -197,27 +196,6 @@ export default function CatalogPage() {
               </label>
 
               <div className="catalog-toolbar__controls">
-                <div className="stock-filters" role="group" aria-label="Фильтр по наличию">
-                  {STOCK_FILTERS.map((filter) => {
-                    const active = stockFilter === filter.value;
-                    return (
-                      <button
-                        key={filter.value}
-                        type="button"
-                        className={cx('filter-pill', active && 'is-active')}
-                        aria-pressed={active}
-                        data-stock={filter.value}
-                        onClick={() => patchParams({ stock: active ? null : filter.param })}
-                      >
-                        <span className="filter-pill__check" aria-hidden="true">
-                          {active && <Check size={13} strokeWidth={3} />}
-                        </span>
-                        {filter.label}
-                      </button>
-                    );
-                  })}
-                </div>
-
                 <label className="select-field">
                   <span className="sr-only">Сортировка товаров</span>
                   <select
@@ -234,13 +212,15 @@ export default function CatalogPage() {
                 </label>
               </div>
             </div>
+          </div>
 
-            <div className="category-chips" role="group" aria-label="Фильтр по категориям">
+          <nav className="catalog-quick-filters" aria-label="Быстрые фильтры каталога">
+            <div className="catalog-quick-filters__list">
               <button
                 type="button"
-                className={cx('category-chip', catParam === 'all' && 'is-active')}
-                aria-pressed={catParam === 'all'}
-                onClick={() => patchParams({ cat: null })}
+                className={cx('category-chip', catParam === 'all' && !stockFilter && 'is-active')}
+                aria-pressed={catParam === 'all' && !stockFilter}
+                onClick={() => patchParams({ cat: null, stock: null })}
               >
                 Все
                 <span>{products.length}</span>
@@ -257,8 +237,23 @@ export default function CatalogPage() {
                   <span>{category.productCount}</span>
                 </button>
               ))}
+              {STOCK_FILTERS.map((filter) => {
+                const active = stockFilter === filter.value;
+                return (
+                  <button
+                    key={filter.value}
+                    type="button"
+                    className={cx('filter-pill', active && 'is-active')}
+                    aria-pressed={active}
+                    data-stock={filter.value}
+                    onClick={() => patchParams({ stock: active ? null : filter.param })}
+                  >
+                    {filter.label}
+                  </button>
+                );
+              })}
             </div>
-          </div>
+          </nav>
 
           <div className="catalog-meta">
             <span aria-live="polite" data-testid="catalog-count">

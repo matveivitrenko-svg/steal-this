@@ -9,14 +9,23 @@ import {
 
 const DAY = 24 * 60 * 60 * 1000;
 
-const CATEGORIES = ['Кроссовки', 'Одежда', 'Аксессуары'];
+const CATEGORIES = [
+  'Обувь',
+  'Одежда',
+  'Аксессуары',
+  'Головные уборы',
+  'Верхняя одежда',
+  'Нижняя одежда',
+  'Носки',
+  'Сумки',
+];
 
 export const PRODUCTS = [
   {
     slug: 'nike-air-force-1-07-white',
     name: "Nike Air Force 1 '07 White",
     price: 89,
-    category: 'Кроссовки',
+    category: 'Обувь',
     inStock: true,
     isPopular: true,
     sizes: ['40', '41', '42', '43', '44', '45'],
@@ -30,7 +39,7 @@ export const PRODUCTS = [
     slug: 'nike-air-max-1-university-red',
     name: 'Nike Air Max 1 University Red',
     price: 109,
-    category: 'Кроссовки',
+    category: 'Обувь',
     inStock: true,
     isPopular: true,
     sizes: ['40', '41', '42', '43', '44'],
@@ -44,7 +53,7 @@ export const PRODUCTS = [
     slug: 'nike-air-force-1-07-wheat',
     name: "Nike Air Force 1 '07 Wheat",
     price: 99,
-    category: 'Кроссовки',
+    category: 'Обувь',
     inStock: true,
     isPopular: false,
     sizes: ['41', '42', '43', '44', '45'],
@@ -114,7 +123,7 @@ export const PRODUCTS = [
     slug: 'karhu-fusion-2-0',
     name: 'Karhu Fusion 2.0',
     price: 119,
-    category: 'Кроссовки',
+    category: 'Обувь',
     inStock: false,
     isPopular: false,
     sizes: ['40', '41', '42', '43', '44'],
@@ -128,7 +137,7 @@ export const PRODUCTS = [
     slug: 'vans-old-skool-burgundy',
     name: 'Vans Old Skool Burgundy',
     price: 69,
-    category: 'Кроссовки',
+    category: 'Обувь',
     inStock: true,
     isPopular: true,
     sizes: ['39', '40', '41', '42', '43', '44'],
@@ -170,7 +179,7 @@ export const PRODUCTS = [
     slug: 'puma-rs-x-white',
     name: 'Puma RS-X White',
     price: 95,
-    category: 'Кроссовки',
+    category: 'Обувь',
     inStock: true,
     isPopular: false,
     sizes: ['40', '41', '42', '43', '44'],
@@ -222,8 +231,8 @@ export async function ensureSeeded(db, cfg, { force = false, logger = console } 
 
     const insertProduct = db.prepare(
       `INSERT INTO products
-        (slug, name, price, description, category_id, in_stock, stock_status, is_popular, sizes, colors, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        (slug, name, price, description, category_id, in_stock, stock_status, is_popular, sizes, colors, colors_input, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     );
     const insertImage = db.prepare(
       `INSERT INTO product_images
@@ -258,6 +267,7 @@ export async function ensureSeeded(db, cfg, { force = false, logger = console } 
         product.isPopular ? 1 : 0,
         JSON.stringify(product.sizes),
         JSON.stringify(product.colors ?? []),
+        (product.colors ?? []).join(', '),
         timestamp,
         timestamp,
       );
@@ -313,7 +323,8 @@ async function seedFromSnapshot(db, cfg, snapshot, logger) {
 
     const insertCategory = db.prepare('INSERT OR IGNORE INTO categories (name, created_at) VALUES (?, ?)');
     for (const cat of categories) {
-      const name = typeof cat === 'string' ? cat : cat?.name;
+      const sourceName = typeof cat === 'string' ? cat : cat?.name;
+      const name = sourceName === 'Кроссовки' ? 'Обувь' : sourceName;
       const createdAt = (typeof cat === 'object' && cat?.createdAt) || nowIso;
       if (name) insertCategory.run(name, createdAt);
     }
@@ -323,21 +334,24 @@ async function seedFromSnapshot(db, cfg, snapshot, logger) {
 
     const insertProduct = db.prepare(
       `INSERT INTO products
-        (slug, name, price, description, category_id, in_stock, stock_status, is_popular, sizes, colors, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        (slug, name, price, description, category_id, in_stock, stock_status, is_popular, sizes, colors, colors_input, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     );
     const insertImage = db.prepare(
       `INSERT INTO product_images
-        (product_id, filename, card_filename, width, height, position, is_main, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        (product_id, filename, card_filename, width, height, position, is_main, color, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     );
 
     for (const product of products) {
-      const categoryId = categoryIds.get(product.category);
+      const categoryName = product.category === 'Кроссовки' ? 'Обувь' : product.category;
+      const categoryId = categoryIds.get(categoryName);
       if (!categoryId) throw new Error(`Не найдена категория в снимке: ${product.category}`);
       const createdAt = product.createdAt || nowIso;
       const updatedAt = product.updatedAt || createdAt;
       const stockStatus = stockStatusFromInput(product);
+      const colors = Array.isArray(product.colors) ? product.colors : [];
+      const colorsInput = colors.filter((color) => typeof color === 'string').join(', ');
 
       const result = insertProduct.run(
         product.slug,
@@ -349,7 +363,8 @@ async function seedFromSnapshot(db, cfg, snapshot, logger) {
         stockStatus,
         product.isPopular ? 1 : 0,
         JSON.stringify(Array.isArray(product.sizes) ? product.sizes : []),
-        JSON.stringify(Array.isArray(product.colors) ? product.colors : []),
+        JSON.stringify(colors),
+        colorsInput.length <= 150 ? colorsInput : '',
         createdAt,
         updatedAt,
       );
@@ -376,6 +391,7 @@ async function seedFromSnapshot(db, cfg, snapshot, logger) {
           img.height,
           typeof img.position === 'number' ? img.position : index,
           img.isMain ? 1 : 0,
+          typeof img.color === 'string' ? img.color : null,
           img.createdAt || createdAt,
         );
       }

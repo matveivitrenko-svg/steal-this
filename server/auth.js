@@ -3,6 +3,10 @@ import { createHash, randomBytes } from 'node:crypto';
 
 export const SESSION_COOKIE = 'steal_session';
 const BCRYPT_ROUNDS = 12;
+export const PASSWORD_MIN_LENGTH = 12;
+export const PASSWORD_MAX_BYTES = 72;
+export const RESET_TOKEN_TTL_MS = 15 * 60 * 1000;
+const DUMMY_PASSWORD_HASH = bcrypt.hashSync(randomBytes(32).toString('base64url'), BCRYPT_ROUNDS);
 
 const hashToken = (token) => createHash('sha256').update(token).digest('hex');
 
@@ -11,11 +15,9 @@ export async function ensureAdmin(db, cfg) {
   if (count > 0) return;
 
   const username = (cfg.adminUsername || 'admin').trim().toLowerCase();
-  let password = cfg.adminPassword;
-  let generated = false;
-  if (!password) {
-    password = randomBytes(12).toString('base64url');
-    generated = true;
+  const password = cfg.adminPassword;
+  if (!validatePassword(password)) {
+    throw new Error('Перед первым запуском задайте ADMIN_PASSWORD длиной не менее 12 символов (максимум 72 байта).');
   }
   const hash = await bcrypt.hash(password, BCRYPT_ROUNDS);
   db.prepare('INSERT INTO admins (username, password_hash, created_at) VALUES (?, ?, ?)').run(
@@ -24,21 +26,65 @@ export async function ensureAdmin(db, cfg) {
     new Date().toISOString(),
   );
 
-  if (generated) {
-    console.log(
-      `\n[STEAL this.] Создан администратор «${username}». Одноразовый пароль: ${password}\n` +
-        'Смените его командой: npm run admin:password -- "новый надёжный пароль"\n',
-    );
-  } else {
-    console.log(`[STEAL this.] Администратор «${username}» создан из переменных окружения.`);
-  }
+  console.log(`[STEAL this.] Администратор «${username}» создан; пароль сохранён только как bcrypt-хэш.`);
 }
 
-export function verifyCredentials(db, username, password) {
+export function validatePassword(password) {
+  if (typeof password !== 'string') return false;
+  const bytes = Buffer.byteLength(password, 'utf8');
+  return password.length >= PASSWORD_MIN_LENGTH && bytes <= PASSWORD_MAX_BYTES;
+}
+
+export async function verifyCredentials(db, username, password) {
   const login = String(username ?? '').trim().toLowerCase();
   const row = db.prepare('SELECT * FROM admins WHERE username = ?').get(login);
-  if (!row) return null;
-  return bcrypt.compareSync(String(password ?? ''), row.password_hash) ? row : null;
+  const valid = await bcrypt.compare(String(password ?? ''), row?.password_hash ?? DUMMY_PASSWORD_HASH);
+  return row && valid ? row : null;
+}
+
+export function createPasswordResetToken(db, adminId) {
+  const admin = db.prepare('SELECT id FROM admins WHERE id = ?').get(adminId);
+  if (!admin) throw new Error('Администратор не найден.');
+
+  const token = randomBytes(32).toString('base64url');
+  const now = new Date();
+  const expiresAt = new Date(now.getTime() + RESET_TOKEN_TTL_MS).toISOString();
+  db.prepare('DELETE FROM password_reset_tokens WHERE admin_id = ?').run(adminId);
+  db.prepare(
+    'INSERT INTO password_reset_tokens (token_hash, admin_id, expires_at, created_at) VALUES (?, ?, ?, ?)',
+  ).run(hashToken(token), adminId, expiresAt, now.toISOString());
+  return { token, expiresAt };
+}
+
+export async function consumePasswordResetToken(db, token, password) {
+  if (typeof token !== 'string' || token.length < 32 || !validatePassword(password)) return false;
+  const passwordHash = await bcrypt.hash(password, BCRYPT_ROUNDS);
+  const tokenHash = hashToken(token);
+  const now = new Date().toISOString();
+
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const row = db
+      .prepare('SELECT admin_id FROM password_reset_tokens WHERE token_hash = ? AND expires_at > ?')
+      .get(tokenHash, now);
+    if (!row) {
+      db.prepare('DELETE FROM password_reset_tokens WHERE expires_at <= ?').run(now);
+      db.exec('COMMIT');
+      return false;
+    }
+    db.prepare('UPDATE admins SET password_hash = ? WHERE id = ?').run(passwordHash, row.admin_id);
+    db.prepare('DELETE FROM password_reset_tokens WHERE admin_id = ?').run(row.admin_id);
+    db.prepare('DELETE FROM sessions WHERE admin_id = ?').run(row.admin_id);
+    db.exec('COMMIT');
+    return true;
+  } catch (error) {
+    try {
+      db.exec('ROLLBACK');
+    } catch {
+      // ignore rollback error
+    }
+    throw error;
+  }
 }
 
 export function createSession(db, adminId, cfg) {

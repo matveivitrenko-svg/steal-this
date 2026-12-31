@@ -39,7 +39,7 @@ try {
 
   const imageRows = db
     .prepare(
-      `SELECT product_id, filename, card_filename, width, height, position, is_main, created_at
+      `SELECT product_id, filename, card_filename, width, height, position, is_main, color, created_at
        FROM product_images ORDER BY product_id ASC, position ASC, id ASC`,
     )
     .all();
@@ -54,6 +54,7 @@ try {
       height: img.height,
       position: img.position,
       isMain: Boolean(img.is_main),
+      color: img.color,
       createdAt: img.created_at,
     });
     imagesByProduct.set(img.product_id, list);

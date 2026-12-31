@@ -1,6 +1,8 @@
 import { HttpError } from './errors.js';
 
 export const STOCK_STATUSES = ['in_stock', 'on_order', 'out_of_stock'];
+export const MAX_MATERIAL_LENGTH = 500;
+export const MAX_COLORS_FIELD_LENGTH = 150;
 
 export function normalizeStockStatus(value) {
   return STOCK_STATUSES.includes(value) ? value : null;
@@ -89,8 +91,25 @@ export function readSizes(text) {
 
 export function parseColors(value) {
   let arr = [];
-  if (Array.isArray(value)) arr = value;
-  else if (typeof value === 'string' && value.trim()) arr = value.split(',');
+  if (Array.isArray(value)) {
+    arr = value;
+    const rawLength = value
+      .filter((item) => typeof item === 'string' || typeof item === 'number')
+      .map((item) => String(item))
+      .join(', ').length;
+    if (rawLength > MAX_COLORS_FIELD_LENGTH) {
+      throw new HttpError(400, `Поле цветов не должно превышать ${MAX_COLORS_FIELD_LENGTH} символов.`, {
+        colors: `Не более ${MAX_COLORS_FIELD_LENGTH} символов.`,
+      });
+    }
+  } else if (typeof value === 'string' && value.trim()) {
+    if (value.length > MAX_COLORS_FIELD_LENGTH) {
+      throw new HttpError(400, `Поле цветов не должно превышать ${MAX_COLORS_FIELD_LENGTH} символов.`, {
+        colors: `Не более ${MAX_COLORS_FIELD_LENGTH} символов.`,
+      });
+    }
+    arr = value.split(',');
+  }
 
   const result = [];
   const seen = new Set();
@@ -98,9 +117,9 @@ export function parseColors(value) {
     if (typeof raw !== 'string' && typeof raw !== 'number') continue;
     const color = String(raw).trim().replace(/\s+/g, ' ');
     if (!color) continue;
-    if (color.length > 32) {
-      throw new HttpError(400, 'Название цвета не должно быть длиннее 32 символов.', {
-        colors: 'Слишком длинное значение цвета.',
+    if (color.length > MAX_COLORS_FIELD_LENGTH) {
+      throw new HttpError(400, `Название цвета не должно быть длиннее ${MAX_COLORS_FIELD_LENGTH} символов.`, {
+        colors: `Слишком длинное значение цвета (максимум ${MAX_COLORS_FIELD_LENGTH}).`,
       });
     }
     const key = color.toLocaleLowerCase('ru-RU');
@@ -133,6 +152,7 @@ function mapImages(rows) {
     width: img.width,
     height: img.height,
     isMain: Boolean(img.is_main),
+    color: typeof img.color === 'string' ? img.color : null,
   }));
 }
 
@@ -259,10 +279,10 @@ export function validateProductInput(db, raw) {
     fields.description = 'Описание не должно превышать 3000 символов.';
   }
 
-  const material =
-    typeof raw.material === 'string' ? raw.material.trim().replace(/\s+/g, ' ') : '';
-  if (material.length > 160) {
-    fields.material = 'Материал не должен превышать 160 символов.';
+  const rawMaterial = typeof raw.material === 'string' ? raw.material : '';
+  const material = rawMaterial.trim().replace(/\s+/g, ' ');
+  if (rawMaterial.length > MAX_MATERIAL_LENGTH) {
+    fields.material = `Материал не должен превышать ${MAX_MATERIAL_LENGTH} символов.`;
   }
 
   const categoryId = Number(raw.categoryId);
@@ -305,6 +325,7 @@ export function validateProductInput(db, raw) {
     isPopular: Boolean(raw.isPopular),
     sizes,
     colors,
+    colorsInput: colors.join(', '),
   };
 }
 

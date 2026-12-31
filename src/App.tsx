@@ -1,22 +1,27 @@
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { BrowserRouter, Route, Routes, useLocation, useParams } from 'react-router-dom';
-import { CartDrawer } from './components/CartDrawer';
-import { ProductModal } from './components/ProductModal';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import { ScrollToTop } from './components/ScrollToTop';
 import { AuthProvider } from './context/AuthContext';
-import { CartProvider } from './context/CartContext';
+import { CartProvider, useCart } from './context/CartContext';
 import { CurrencyProvider } from './context/CurrencyContext';
 import { StoreProvider } from './context/StoreContext';
 import { ToastProvider } from './context/ToastContext';
-import CatalogPage from './pages/CatalogPage';
-import DirectProductPage from './pages/DirectProductPage';
-import HomePage from './pages/HomePage';
-import NotFoundPage from './pages/NotFoundPage';
-import PrivacyPage from './pages/PrivacyPage';
 
-// The admin area is loaded on demand so storefront visitors download less JS.
+// Route screens and interaction-heavy UI are loaded only when they are needed.
+const HomePage = lazy(() => import('./pages/HomePage'));
+const CatalogPage = lazy(() => import('./pages/CatalogPage'));
+const DirectProductPage = lazy(() => import('./pages/DirectProductPage'));
+const PrivacyPage = lazy(() => import('./pages/PrivacyPage'));
+const NotFoundPage = lazy(() => import('./pages/NotFoundPage'));
+const ProductModal = lazy(() =>
+  import('./components/ProductModal').then((module) => ({ default: module.ProductModal })),
+);
+const CartDrawer = lazy(() =>
+  import('./components/CartDrawer').then((module) => ({ default: module.CartDrawer })),
+);
 const AdminLogin = lazy(() => import('./pages/admin/AdminLogin'));
+const AdminPasswordReset = lazy(() => import('./pages/admin/AdminPasswordReset'));
 const AdminLayout = lazy(() => import('./pages/admin/AdminLayout'));
 const AdminProducts = lazy(() => import('./pages/admin/AdminProducts'));
 const AdminProductForm = lazy(() => import('./pages/admin/AdminProductForm'));
@@ -27,6 +32,22 @@ function ProductFormRoute() {
   const { id } = useParams<{ id: string }>();
   // Remount when switching between «new» and different products so the form state resets.
   return <AdminProductForm key={id ?? 'new'} />;
+}
+
+function DeferredCartDrawer() {
+  const { isOpen } = useCart();
+  const [hasOpened, setHasOpened] = useState(isOpen);
+
+  useEffect(() => {
+    if (isOpen) setHasOpened(true);
+  }, [isOpen]);
+
+  if (!hasOpened) return null;
+  return (
+    <Suspense fallback={null}>
+      <CartDrawer />
+    </Suspense>
+  );
 }
 
 interface BackgroundState {
@@ -53,6 +74,7 @@ function AppRoutes() {
           <Route path="/product/:slug" element={<DirectProductPage />} />
           <Route path="/privacy" element={<PrivacyPage />} />
           <Route path="/admin/login" element={<AdminLogin />} />
+          <Route path="/admin/reset-password" element={<AdminPasswordReset />} />
           <Route path="/admin" element={<ProtectedRoute />}>
             <Route element={<AdminLayout />}>
               <Route index element={<AdminProducts />} />
@@ -67,12 +89,14 @@ function AppRoutes() {
       </Suspense>
 
       {backgroundLocation ? (
-        <Routes>
-          <Route path="/product/:slug" element={<ProductModal />} />
-        </Routes>
+        <Suspense fallback={null}>
+          <Routes>
+            <Route path="/product/:slug" element={<ProductModal />} />
+          </Routes>
+        </Suspense>
       ) : null}
 
-      <CartDrawer />
+      <DeferredCartDrawer />
     </>
   );
 }
