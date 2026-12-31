@@ -118,7 +118,7 @@ function parseImageColors(raw, order, colors, existingImages = []) {
     }
     return color;
   });
-  if (imageColors.some(Boolean) && colors.some((color) => !imageColors.includes(color))) {
+  if ((colors.length > 1 || imageColors.some(Boolean)) && colors.some((color) => !imageColors.includes(color))) {
     throw new HttpError(422, 'Привяжите к каждому цвету хотя бы одну фотографию.', {
       images: 'Для каждого цвета нужна хотя бы одна фотография.',
     });
@@ -479,8 +479,9 @@ export function createApp({
       const hasColorAssignments = Boolean(
         db.prepare('SELECT 1 FROM product_images WHERE product_id = ? AND color IS NOT NULL LIMIT 1').get(productId),
       );
+      const requiresColorImage = colors.length > 1 || hasColorAssignments;
       let imageUrl = '';
-      if (hasColorAssignments && imageId === null) {
+      if (requiresColorImage && imageId === null) {
         itemFields[`items.${index}.imageId`] = 'Выберите фотографию выбранного цвета.';
         return;
       }
@@ -494,7 +495,7 @@ export function createApp({
           .get(imageId, productId);
         if (
           !selectedImage ||
-          (hasColorAssignments
+          (requiresColorImage
             ? selectedImage.color !== color
             : Boolean(selectedImage.color && selectedImage.color !== color))
         ) {

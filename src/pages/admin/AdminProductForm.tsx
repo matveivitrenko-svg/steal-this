@@ -282,7 +282,7 @@ export default function AdminProductForm() {
     else if (colors.length > 16) errors.colors = 'Не более 16 цветов.';
     else if (colors.some((color) => color.length > 150)) errors.colors = 'Каждый цвет — не длиннее 150 символов.';
 
-    const hasColorAssignments = gallery.some((item) => item.color);
+    const hasColorAssignments = colors.length > 1 || gallery.some((item) => item.color);
     if (hasColorAssignments && colors.some((color) => !gallery.some((item) => item.color === color))) {
       errors.images = 'Привяжите к каждому цвету хотя бы одну фотографию.';
     }

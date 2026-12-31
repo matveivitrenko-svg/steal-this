@@ -90,7 +90,7 @@ export function ProductModal() {
     if (matchingIndexes.length > 0) return matchingIndexes;
     // Legacy products with no photo-color metadata keep their shared gallery.
     // Never fall back to another mapped color's photos.
-    return product.images.some((image) => image.color) ? [] : allIndexes;
+    return product.colors.length > 1 || product.images.some((image) => image.color) ? [] : allIndexes;
   }, [product, selectedColor]);
   const total = galleryIndexes.length;
   const activePosition = Math.max(0, galleryIndexes.indexOf(index));
@@ -451,8 +451,9 @@ export function ProductModal() {
                           const matchingImageIndex = product.images.findIndex(
                             (image) => image.color === color,
                           );
-                          const hasColorAssignments = product.images.some((image) => image.color);
-                          const genericImageIndex = hasColorAssignments
+                          const requiresColorImage =
+                            product.colors.length > 1 || product.images.some((image) => image.color);
+                          const genericImageIndex = requiresColorImage
                             ? -1
                             : product.images.findIndex((image) => !image.color);
                           const chosenImageIndex =

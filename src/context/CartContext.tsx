@@ -85,19 +85,20 @@ export function CartProvider({ children }: { children: ReactNode }) {
       selectedImageId?: number | null,
     ) => {
       const hasColorAssignments = product.images.some((image) => image.color);
+      const requiresColorImage = product.colors.length > 1 || hasColorAssignments;
       const requestedImage = product.images.find((image) => image.id === selectedImageId);
       const requestedImageMatchesColor =
         requestedImage &&
         (!color
           ? !requestedImage.color
-          : hasColorAssignments
+          : requiresColorImage
             ? requestedImage.color === color
             : !requestedImage.color || requestedImage.color === color);
       const selectedImage =
         (requestedImageMatchesColor ? requestedImage : undefined) ??
         (color ? product.images.find((image) => image.color === color) : undefined) ??
-        (!hasColorAssignments ? product.images.find((image) => image.isMain) ?? product.images[0] : undefined);
-      if (color && hasColorAssignments && !selectedImage) return;
+        (!requiresColorImage ? product.images.find((image) => image.isMain) ?? product.images[0] : undefined);
+      if (color && requiresColorImage && !selectedImage) return;
       const imageId = selectedImage?.id ?? null;
       const key = `${product.id}:${size ?? ''}:${color ?? ''}:${imageId ?? ''}`;
       setItems((prev) => {

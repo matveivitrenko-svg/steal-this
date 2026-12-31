@@ -662,6 +662,12 @@ test('product creation validation: fields, MIME types, image references and limi
   );
   assert.equal(missingColorPhoto.status, 422);
   assert.ok(missingColorPhoto.data.fields.images);
+  const noColorPhotos = await createProduct(
+    { ...basePayload, colors: 'Красный, Синий' },
+    [file('ok.png', 'image/png', png)],
+  );
+  assert.equal(noColorPhotos.status, 422);
+  assert.ok(noColorPhotos.data.fields.images);
 
   // Unsupported declared MIME type
   const badMime = await createProduct(basePayload, [file('note.txt', 'text/plain', Buffer.from('hello'))]);
