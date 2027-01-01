@@ -17,7 +17,7 @@ export function ProtectedRoute() {
     );
   }
 
-  if (!user) {
+  if (user?.role !== 'admin') {
     return (
       <Navigate
         to="/admin/login"

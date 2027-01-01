@@ -1,7 +1,8 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { Menu, Search, Send, ShoppingBag } from 'lucide-react';
+import { Menu, Search, Send, ShoppingBag, UserRound } from 'lucide-react';
 import { useCart } from '../context/CartContext';
+import { useAuth } from '../context/AuthContext';
 import { TELEGRAM_CHANNEL_LABEL, TELEGRAM_CHANNEL_URL } from '../lib/contacts';
 import { cx } from '../lib/format';
 import { CurrencySwitcher } from './CurrencySwitcher';
@@ -26,6 +27,7 @@ export function Header() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const { count, openCart } = useCart();
+  const { user } = useAuth();
   const location = useLocation();
 
   useEffect(() => {
@@ -103,6 +105,14 @@ export function Header() {
             >
               <Search size={21} strokeWidth={1.8} aria-hidden="true" />
             </button>
+            <Link
+              to={user?.role === 'customer' ? '/account' : '/account/login'}
+              className="icon-button header__action header__account"
+              aria-label={user?.role === 'customer' ? 'Личный кабинет' : 'Войти в аккаунт'}
+              title={user?.role === 'customer' ? 'Личный кабинет' : 'Войти'}
+            >
+              <UserRound size={21} strokeWidth={1.8} aria-hidden="true" />
+            </Link>
             <button
               type="button"
               className="icon-button header__action header__cart"

@@ -92,6 +92,8 @@ export interface Order {
   deliveryMethod: DeliveryMethod;
   paymentMethod: OrderPaymentMethod;
   subtotal: number;
+  discountAmount: number;
+  promoCode: string;
   shipping: number;
   total: number;
   status: OrderStatus;
@@ -104,6 +106,8 @@ export interface OrderReceipt {
   number: string;
   paymentMethod: PaymentMethod;
   subtotal: number;
+  discountAmount: number;
+  promoCode: string;
   shipping: number;
   total: number;
   status: OrderStatus;
@@ -111,5 +115,11 @@ export interface OrderReceipt {
 }
 
 export interface AuthUser {
-  username: string;
+  role: 'admin' | 'customer';
+  username?: string;
+  id?: number;
+  email?: string;
+  name?: string;
+  emailVerified?: boolean;
+  phone?: string;
 }

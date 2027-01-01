@@ -35,13 +35,46 @@ import {
   sessionCookieOptions,
   clearSessionCookie,
   requireAdmin,
+  requireAccount,
+  getSessionUser,
+  createUserSession,
   consumePasswordResetToken,
   validatePassword,
   PASSWORD_MIN_LENGTH,
+  hashToken,
 } from './auth.js';
+import {
+  ACCOUNT_RESET_TTL_MS,
+  VERIFY_EMAIL_TTL_MS,
+  accountActionEmail,
+  createAccountToken,
+  hashAccountPassword,
+  normalizeEmail,
+  validateAccountInput,
+  verifyAccountPassword,
+} from './accounts.js';
+import { emailIsConfigured, sendTransactionalEmail } from './email.js';
+import {
+  activatePartner,
+  createReferralVisit,
+  findPartnerByPromo,
+  getAdminPartnerDetails,
+  getPartnerSettings,
+  handleOrderStatusForPartner,
+  listAdminPartners,
+  partnerDashboard,
+  partnerReferralToken,
+  persistPartnerSettings,
+  processPartnerPayout,
+  requestPartnerPayout,
+  setPartnerStatus,
+  validateFirstOrderDiscount,
+  validatePartnerSettings,
+} from './partners.js';
 
 const ORDER_STATUSES = ['new', 'confirmed', 'shipped', 'done', 'cancelled'];
 const UPLOAD_MIME = /^image\/(jpeg|png|webp|avif)$/;
+const REFERRAL_COOKIE = 'steal_referral';
 
 function parseJsonField(value) {
   if (typeof value !== 'string') throw new HttpError(400, 'Некорректные данные формы.');
@@ -161,6 +194,8 @@ function serializeOrder(db, orderRow) {
     deliveryMethod: orderRow.delivery_method,
     paymentMethod: orderRow.payment_method,
     subtotal: orderRow.subtotal,
+    discountAmount: orderRow.discount_amount ?? 0,
+    promoCode: orderRow.promo_code ?? '',
     shipping: orderRow.shipping,
     total: orderRow.total,
     status: orderRow.status,
@@ -218,6 +253,7 @@ export function createApp({
   getPersistenceStatus,
   resolveCountry = createCountryResolver(),
   exchangeRateService = createExchangeRateService(),
+  sendEmail = sendTransactionalEmail,
 }) {
   const app = express();
   if (cfg.trustProxy) app.set('trust proxy', 1);
@@ -256,13 +292,17 @@ export function createApp({
 
   if (typeof onDataChanged === 'function') {
     app.use((req, res, next) => {
-      if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) {
+      const mutatingMethod = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method);
+      const referralClick = req.method === 'GET' && req.path.startsWith('/r/');
+      if (mutatingMethod || referralClick) {
         res.on('finish', () => {
           if (res.statusCode < 200 || res.statusCode >= 400) return;
           if (
             !req.path.startsWith('/api/admin/') &&
             req.path !== '/api/orders' &&
-            req.path !== '/api/auth/reset-password'
+            req.path !== '/api/auth/reset-password' &&
+            !req.path.startsWith('/api/account/') &&
+            !referralClick
           ) return;
           try {
             onDataChanged(req);
@@ -334,6 +374,20 @@ export function createApp({
     legacyHeaders: false,
     handler: (_req, res) => res.status(429).json({ error: 'Слишком много попыток. Попробуйте позже.' }),
   });
+  const accountRegisterLimiter = rateLimit({
+    windowMs: 60 * 60 * 1000,
+    limit: 10,
+    standardHeaders: true,
+    legacyHeaders: false,
+    handler: (_req, res) => res.status(429).json({ error: 'Слишком много попыток регистрации. Попробуйте позже.' }),
+  });
+  const accountTokenLimiter = rateLimit({
+    windowMs: 60 * 60 * 1000,
+    limit: 15,
+    standardHeaders: true,
+    legacyHeaders: false,
+    handler: (_req, res) => res.status(429).json({ error: 'Слишком много запросов. Попробуйте позже.' }),
+  });
 
   const orderLimiter = rateLimit({
     windowMs: 10 * 60 * 1000,
@@ -345,10 +399,30 @@ export function createApp({
   });
 
   const adminOnly = requireAdmin(db, cfg);
+  const accountOnly = requireAccount(db);
 
   // The in-memory limiter is per process; use a shared store if deploying multiple instances.
   app.use('/api', apiLimiter);
   app.use('/api/admin', adminWriteLimiter);
+
+  // ---------- Partner referrals ----------
+
+  app.get('/r/:code', (req, res) => {
+    const profile = db.prepare(
+      'SELECT id, partner_code FROM partner_profiles WHERE partner_code = ? COLLATE NOCASE AND status = ?',
+    ).get(String(req.params.code ?? '').slice(0, 40), 'active');
+    if (profile) {
+      const visit = createReferralVisit(db, profile.id);
+      res.cookie(REFERRAL_COOKIE, visit.token, {
+        httpOnly: true,
+        sameSite: 'lax',
+        secure: cfg.cookieSecure === 'true' || Boolean(req.secure),
+        path: '/',
+        maxAge: 30 * 24 * 60 * 60 * 1000,
+      });
+    }
+    res.redirect(302, '/');
+  });
 
   // ---------- Public API ----------
 
@@ -520,22 +594,76 @@ export function createApp({
       throw new HttpError(422, 'Проверьте состав заказа.', itemFields);
     }
 
+    const account = getSessionUser(db, req.cookies?.[SESSION_COOKIE]);
+    if (account && customer.email && normalizeEmail(customer.email) !== normalizeEmail(account.email)) {
+      throw new HttpError(422, 'Войдите с почтой аккаунта для оформления заказа.', {
+        email: 'Укажите электронную почту, связанную с аккаунтом.',
+      });
+    }
+    if (account && !customer.email) customer.email = account.email;
+
+    const promoCode = String(payload.promoCode ?? '').trim().toUpperCase();
+    let promoPartner = null;
+    let discountAmount = 0;
+    if (promoCode) {
+      promoPartner = findPartnerByPromo(db, promoCode);
+      if (!promoPartner) throw new HttpError(422, 'Промокод не найден или отключён.', { promoCode: 'Проверьте промокод.' });
+      validateFirstOrderDiscount(db, {
+        user: account,
+        partner: promoPartner,
+        email: normalizeEmail(customer.email),
+        phone: customer.phone,
+      });
+      discountAmount = Math.round(
+        parsed.reduce((sum, item) => sum + item.price * item.quantity, 0) *
+          getPartnerSettings(db).discountPercent / 100,
+      );
+    }
+
+    const referral = partnerReferralToken(req, db, REFERRAL_COOKIE);
+    let referredPartner = promoPartner;
+    if (!referredPartner && referral) {
+      referredPartner = db.prepare(
+        `SELECT p.*, u.email AS partner_email, u.phone AS partner_phone FROM partner_profiles p
+         JOIN users u ON u.id = p.user_id WHERE p.id = ? AND p.status = 'active'`,
+      ).get(referral.profileId);
+      if (
+        referredPartner &&
+        ((account && referredPartner.user_id === account.id) ||
+          normalizeEmail(referredPartner.partner_email) === normalizeEmail(customer.email) ||
+          (String(customer.phone).replace(/\D/g, '').length >= 10 &&
+            String(customer.phone).replace(/\D/g, '') === String(referredPartner.partner_phone ?? '').replace(/\D/g, '')))
+      ) {
+        referredPartner = null;
+      }
+    }
+
     const subtotal = parsed.reduce((sum, item) => sum + item.price * item.quantity, 0);
-    const shipping = subtotal >= cfg.freeShippingThreshold ? 0 : cfg.shippingCost;
-    const total = subtotal + shipping;
+    const shipping = subtotal - discountAmount >= cfg.freeShippingThreshold ? 0 : cfg.shippingCost;
+    const total = subtotal - discountAmount + shipping;
     const nowIso = new Date().toISOString();
 
     let orderId;
     let number;
     try {
       db.exec('BEGIN IMMEDIATE');
+      if (promoCode) {
+        const currentPromoPartner = findPartnerByPromo(db, promoCode);
+        if (!currentPromoPartner) throw new HttpError(422, 'Промокод не найден или отключён.', { promoCode: 'Проверьте промокод.' });
+        validateFirstOrderDiscount(db, {
+          user: getSessionUser(db, req.cookies?.[SESSION_COOKIE]),
+          partner: currentPromoPartner,
+          email: normalizeEmail(customer.email),
+          phone: customer.phone,
+        });
+      }
       const tempNumber = `PENDING-${randomUUID()}`;
       const orderInfo = db
         .prepare(
           `INSERT INTO orders
             (number, customer_name, phone, email, city, address, comment, delivery_method, payment_method,
-             subtotal, shipping, total, status, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'new', ?)`,
+             subtotal, shipping, total, status, created_at, user_id, partner_profile_id, promo_code, discount_amount)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'new', ?, ?, ?, ?, ?)`,
         )
         .run(
           tempNumber,
@@ -551,6 +679,10 @@ export function createApp({
           shipping,
           total,
           nowIso,
+          account?.id ?? null,
+          referredPartner?.id ?? null,
+          promoCode,
+          discountAmount,
         );
       orderId = Number(orderInfo.lastInsertRowid);
       number = `ST-${String(orderId).padStart(5, '0')}`;
@@ -589,12 +721,249 @@ export function createApp({
         number,
         paymentMethod: customer.paymentMethod,
         subtotal,
+        discountAmount,
+        promoCode,
         shipping,
         total,
         status: 'new',
         createdAt: nowIso,
       },
     });
+  });
+
+  // ---------- Customer accounts ----------
+
+  const sendAccountToken = async (req, user, action, token) => {
+    if (!emailIsConfigured(cfg)) throw new HttpError(503, 'Подтверждение почты временно недоступно: не настроена отправка писем.');
+    const baseUrl = cfg.publicUrl || `${req.protocol}://${req.get('host')}`;
+    const route = action === 'verify' ? '/account/verify-email' : '/account/reset-password';
+    const url = `${baseUrl}${route}?token=${encodeURIComponent(token)}`;
+    await sendEmail(cfg, { to: user.email, ...accountActionEmail({ name: user.full_name, url, action }) });
+  };
+
+  app.post('/api/account/register', accountRegisterLimiter, async (req, res) => {
+    if (!emailIsConfigured(cfg)) throw new HttpError(503, 'Регистрация временно недоступна: не настроена отправка подтверждающих писем.');
+    const { email, fullName, password, fields } = validateAccountInput(req.body);
+    if (Object.keys(fields).length) throw new HttpError(422, 'Проверьте данные регистрации.', fields);
+    if (db.prepare('SELECT 1 FROM users WHERE email = ? COLLATE NOCASE').get(email)) {
+      throw new HttpError(409, 'Аккаунт с таким email уже существует.', { email: 'Войдите или восстановите пароль.' });
+    }
+
+    const now = new Date().toISOString();
+    const passwordHash = await hashAccountPassword(password);
+    let userId;
+    try {
+      const result = db.prepare(
+        `INSERT INTO users (email, password_hash, full_name, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?)`,
+      ).run(email, passwordHash, fullName, now, now);
+      userId = Number(result.lastInsertRowid);
+    } catch (error) {
+      if (String(error.message).includes('UNIQUE')) {
+        throw new HttpError(409, 'Аккаунт с таким email уже существует.', { email: 'Войдите или восстановите пароль.' });
+      }
+      throw error;
+    }
+    const user = db.prepare('SELECT id, email, full_name FROM users WHERE id = ?').get(userId);
+    const { token } = createAccountToken(db, userId, 'verify_email', VERIFY_EMAIL_TTL_MS);
+    try {
+      await sendAccountToken(req, user, 'verify', token);
+    } catch (error) {
+      console.error('[STEAL this.] Не удалось отправить письмо подтверждения:', error.message);
+      throw new HttpError(503, 'Аккаунт создан, но письмо не отправлено. Повторите отправку подтверждения позже.');
+    }
+    res.status(201).json({ ok: true, message: 'Проверьте почту и перейдите по ссылке подтверждения.' });
+  });
+
+  app.post('/api/account/login', loginLimiter, async (req, res) => {
+    const email = normalizeEmail(req.body?.email);
+    const password = typeof req.body?.password === 'string' ? req.body.password : '';
+    if (!email || email.length > 254 || !password || Buffer.byteLength(password, 'utf8') > 72) {
+      throw new HttpError(422, 'Введите email и пароль.');
+    }
+    const user = db.prepare('SELECT * FROM users WHERE email = ? COLLATE NOCASE AND disabled_at IS NULL').get(email);
+    const valid = user ? await verifyAccountPassword(password, user.password_hash) : false;
+    if (!valid) throw new HttpError(401, 'Неверный email или пароль.');
+    const { token } = createUserSession(db, user.id, cfg);
+    res.cookie(SESSION_COOKIE, token, sessionCookieOptions(req, cfg, cfg.sessionDays * 24 * 60 * 60 * 1000));
+    res.set('Cache-Control', 'no-store');
+    res.json({
+      user: {
+        role: 'customer',
+        id: user.id,
+        email: user.email,
+        name: user.full_name,
+        emailVerified: Boolean(user.email_verified_at),
+      },
+    });
+  });
+
+  app.post('/api/account/verify-email', accountTokenLimiter, (req, res) => {
+    const token = typeof req.body?.token === 'string' ? req.body.token : '';
+    if (token.length < 32 || token.length > 200) throw new HttpError(400, 'Ссылка подтверждения недействительна или устарела.');
+    const now = new Date().toISOString();
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      const row = db.prepare(
+        `SELECT user_id FROM account_tokens WHERE token_hash = ? AND purpose = 'verify_email' AND expires_at > ?`,
+      ).get(hashToken(token), now);
+      if (!row) {
+        db.prepare("DELETE FROM account_tokens WHERE expires_at <= ?").run(now);
+        db.exec('COMMIT');
+        throw new HttpError(400, 'Ссылка подтверждения недействительна или устарела.');
+      }
+      db.prepare('UPDATE users SET email_verified_at = COALESCE(email_verified_at, ?), updated_at = ? WHERE id = ?')
+        .run(now, now, row.user_id);
+      db.prepare("DELETE FROM account_tokens WHERE user_id = ? AND purpose = 'verify_email'").run(row.user_id);
+      db.exec('COMMIT');
+      res.json({ ok: true });
+    } catch (error) {
+      try { db.exec('ROLLBACK'); } catch { /* ignore */ }
+      throw error;
+    }
+  });
+
+  app.post('/api/account/resend-verification', accountTokenLimiter, async (req, res) => {
+    if (!emailIsConfigured(cfg)) throw new HttpError(503, 'Отправка писем временно недоступна.');
+    const email = normalizeEmail(req.body?.email);
+    const user = db.prepare(
+      'SELECT id, email, full_name, email_verified_at FROM users WHERE email = ? COLLATE NOCASE AND disabled_at IS NULL',
+    ).get(email);
+    if (user && !user.email_verified_at) {
+      const { token } = createAccountToken(db, user.id, 'verify_email', VERIFY_EMAIL_TTL_MS);
+      try {
+        await sendAccountToken(req, user, 'verify', token);
+      } catch (error) {
+        console.error('[STEAL this.] Ошибка повторной отправки подтверждения:', error.message);
+      }
+    }
+    res.json({ ok: true, message: 'Если аккаунт существует и не подтверждён, письмо отправлено.' });
+  });
+
+  app.post('/api/account/forgot-password', resetLimiter, async (req, res) => {
+    const email = normalizeEmail(req.body?.email);
+    const user = db.prepare(
+      'SELECT id, email, full_name FROM users WHERE email = ? COLLATE NOCASE AND disabled_at IS NULL',
+    ).get(email);
+    if (user && emailIsConfigured(cfg)) {
+      const { token } = createAccountToken(db, user.id, 'reset_password', ACCOUNT_RESET_TTL_MS);
+      try {
+        await sendAccountToken(req, user, 'reset', token);
+      } catch (error) {
+        console.error('[STEAL this.] Ошибка отправки сброса пароля:', error.message);
+      }
+    }
+    res.json({ ok: true, message: 'Если аккаунт с таким email существует, инструкция отправлена.' });
+  });
+
+  app.post('/api/account/reset-password', resetLimiter, async (req, res) => {
+    const token = typeof req.body?.token === 'string' ? req.body.token : '';
+    const password = typeof req.body?.password === 'string' ? req.body.password : '';
+    if (!validatePassword(password)) {
+      throw new HttpError(422, `Пароль должен содержать не менее ${PASSWORD_MIN_LENGTH} символов и не более 72 байт.`, {
+        password: 'Выберите более длинный пароль.',
+      });
+    }
+    if (token.length < 32 || token.length > 200) throw new HttpError(400, 'Ссылка недействительна или устарела.');
+    const passwordHash = await hashAccountPassword(password);
+    const now = new Date().toISOString();
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      const row = db.prepare(
+        `SELECT user_id FROM account_tokens WHERE token_hash = ? AND purpose = 'reset_password' AND expires_at > ?`,
+      ).get(hashToken(token), now);
+      if (!row) {
+        db.prepare("DELETE FROM account_tokens WHERE expires_at <= ?").run(now);
+        db.exec('COMMIT');
+        throw new HttpError(400, 'Ссылка недействительна или устарела.');
+      }
+      db.prepare('UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?').run(passwordHash, now, row.user_id);
+      db.prepare("DELETE FROM account_tokens WHERE user_id = ? AND purpose = 'reset_password'").run(row.user_id);
+      db.prepare('DELETE FROM sessions WHERE user_id = ?').run(row.user_id);
+      db.exec('COMMIT');
+      res.set('Cache-Control', 'no-store');
+      res.json({ ok: true });
+    } catch (error) {
+      try { db.exec('ROLLBACK'); } catch { /* ignore */ }
+      throw error;
+    }
+  });
+
+  app.get('/api/account/me', accountOnly, (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    res.json({ user: req.account });
+  });
+
+  app.put('/api/account/profile', accountOnly, (req, res) => {
+    const name = String(req.body?.name ?? '').trim().replace(/\s+/g, ' ');
+    const phone = String(req.body?.phone ?? '').trim();
+    const digits = phone.replace(/\D/g, '');
+    const fields = {};
+    if (name.length < 2 || name.length > 100) fields.name = 'Имя должно содержать от 2 до 100 символов.';
+    if (phone && (digits.length < 10 || digits.length > 15 || !/^[+\d\s()\-]+$/.test(phone))) {
+      fields.phone = 'Укажите корректный номер телефона.';
+    }
+    if (Object.keys(fields).length) throw new HttpError(422, 'Проверьте личные данные.', fields);
+    db.prepare('UPDATE users SET full_name = ?, phone = ?, updated_at = ? WHERE id = ?')
+      .run(name, phone, new Date().toISOString(), req.account.id);
+    res.json({ user: { ...req.account, name, phone } });
+  });
+
+  app.put('/api/account/password', accountOnly, async (req, res) => {
+    const currentPassword = typeof req.body?.currentPassword === 'string' ? req.body.currentPassword : '';
+    const newPassword = typeof req.body?.newPassword === 'string' ? req.body.newPassword : '';
+    const row = db.prepare('SELECT password_hash FROM users WHERE id = ?').get(req.account.id);
+    if (!(await verifyAccountPassword(currentPassword, row.password_hash))) {
+      throw new HttpError(422, 'Текущий пароль указан неверно.', { currentPassword: 'Проверьте текущий пароль.' });
+    }
+    if (!validatePassword(newPassword)) {
+      throw new HttpError(422, `Пароль должен содержать не менее ${PASSWORD_MIN_LENGTH} символов и не более 72 байт.`, {
+        newPassword: 'Выберите более длинный пароль.',
+      });
+    }
+    const passwordHash = await hashAccountPassword(newPassword);
+    const tokenHash = hashToken(req.cookies?.[SESSION_COOKIE] ?? '');
+    db.prepare('UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?')
+      .run(passwordHash, new Date().toISOString(), req.account.id);
+    db.prepare('DELETE FROM sessions WHERE user_id = ? AND token_hash <> ?').run(req.account.id, tokenHash);
+    res.json({ ok: true });
+  });
+
+  app.get('/api/account/orders', accountOnly, (req, res) => {
+    const rows = db.prepare(
+      `SELECT * FROM orders WHERE user_id = ? OR email = ? COLLATE NOCASE
+       ORDER BY datetime(created_at) DESC, id DESC`,
+    ).all(req.account.id, req.account.email);
+    res.set('Cache-Control', 'no-store');
+    res.json({ orders: rows.map((row) => serializeOrder(db, row)) });
+  });
+
+  app.post('/api/partners/promo/validate', accountOnly, (req, res) => {
+    const promoCode = String(req.body?.promoCode ?? '').trim();
+    const partner = findPartnerByPromo(db, promoCode);
+    if (!partner) throw new HttpError(422, 'Промокод не найден или отключён.', { promoCode: 'Проверьте промокод.' });
+    validateFirstOrderDiscount(db, { user: req.account, partner, email: req.account.email, phone: req.account.phone });
+    res.json({ promoCode: partner.promo_code, discountPercent: getPartnerSettings(db).discountPercent });
+  });
+
+  app.post('/api/account/partners/activate', accountOnly, (req, res) => {
+    const profile = activatePartner(db, req.account.id);
+    res.status(201).json({ partner: partnerDashboard(db, profile, cfg.publicUrl) });
+  });
+
+  app.get('/api/account/partners', accountOnly, (req, res) => {
+    const profile = db.prepare('SELECT * FROM partner_profiles WHERE user_id = ?').get(req.account.id);
+    if (!profile) throw new HttpError(404, 'Партнёрский статус ещё не активирован.');
+    res.set('Cache-Control', 'no-store');
+    res.json({ partner: partnerDashboard(db, profile, cfg.publicUrl) });
+  });
+
+  app.post('/api/account/partners/payouts', accountOnly, (req, res) => {
+    const profile = db.prepare('SELECT * FROM partner_profiles WHERE user_id = ?').get(req.account.id);
+    if (!profile) throw new HttpError(404, 'Сначала активируйте партнёрский статус.');
+    if (profile.status !== 'active') throw new HttpError(403, 'Партнёрский аккаунт заблокирован.');
+    const payout = requestPartnerPayout(db, profile, { method: req.body?.method, details: req.body?.details });
+    res.status(201).json({ payout });
   });
 
   // ---------- Authentication ----------
@@ -628,8 +997,15 @@ export function createApp({
 
   app.get('/api/auth/me', (req, res) => {
     const admin = getSessionAdmin(db, req.cookies?.[SESSION_COOKIE]);
+    const account = admin ? null : getSessionUser(db, req.cookies?.[SESSION_COOKIE]);
     res.set('Cache-Control', 'no-store');
-    res.json({ user: admin ? { username: admin.username } : null });
+    res.json({
+      user: admin
+        ? { username: admin.username }
+        : account
+          ? { role: 'customer', ...account }
+          : null,
+    });
   });
 
   app.post('/api/auth/reset-password', resetLimiter, async (req, res) => {
@@ -979,6 +1355,66 @@ export function createApp({
     res.json({ ok: true });
   });
 
+  // ---------- Admin: STEAL this Partners ----------
+
+  app.get('/api/admin/partners/settings', adminOnly, (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    res.json({ settings: getPartnerSettings(db) });
+  });
+
+  app.put('/api/admin/partners/settings', adminOnly, (req, res) => {
+    const { value, fields } = validatePartnerSettings(req.body);
+    if (Object.keys(fields).length) throw new HttpError(422, 'Проверьте условия партнёрской программы.', fields);
+    res.json({ settings: persistPartnerSettings(db, value) });
+  });
+
+  app.get('/api/admin/partners', adminOnly, (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    res.json({ partners: listAdminPartners(db, req.query.q ?? '') });
+  });
+
+  app.get('/api/admin/partners/:id', adminOnly, (req, res) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) throw new HttpError(400, 'Некорректный идентификатор партнёра.');
+    res.set('Cache-Control', 'no-store');
+    res.json({ partner: getAdminPartnerDetails(db, id) });
+  });
+
+  app.patch('/api/admin/partners/:id/status', adminOnly, (req, res) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) throw new HttpError(400, 'Некорректный идентификатор партнёра.');
+    setPartnerStatus(db, id, req.body?.status);
+    res.json({ partner: getAdminPartnerDetails(db, id) });
+  });
+
+  app.get('/api/admin/partner-payouts', adminOnly, (req, res) => {
+    const status = String(req.query.status ?? 'all');
+    const where = status === 'all' ? '' : 'WHERE p.status = ?';
+    const rows = db.prepare(
+      `SELECT p.id, p.amount, p.payout_method AS method, p.payout_details AS details,
+         p.status, p.admin_note AS adminNote, p.requested_at AS requestedAt,
+         p.processed_at AS processedAt, pp.id AS partnerProfileId,
+         pp.partner_code AS partnerId, pp.promo_code AS promoCode,
+         u.email, u.full_name AS name
+       FROM partner_payouts p
+       JOIN partner_profiles pp ON pp.id = p.partner_profile_id
+       JOIN users u ON u.id = pp.user_id
+       ${where}
+       ORDER BY p.requested_at DESC`,
+    ).all(...(status === 'all' ? [] : [status]));
+    res.set('Cache-Control', 'no-store');
+    res.json({ payouts: rows });
+  });
+
+  app.patch('/api/admin/partner-payouts/:id', adminOnly, (req, res) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) throw new HttpError(400, 'Некорректный идентификатор заявки.');
+    const status = req.body?.status;
+    const note = String(req.body?.note ?? '').trim();
+    const payout = processPartnerPayout(db, id, status, note);
+    res.json({ payout });
+  });
+
   // ---------- Admin: orders ----------
 
   app.get('/api/admin/orders', adminOnly, (req, res) => {
@@ -993,10 +1429,18 @@ export function createApp({
     if (!ORDER_STATUSES.includes(req.body?.status)) {
       throw new HttpError(422, 'Некорректный статус заказа.');
     }
-    const info = db.prepare('UPDATE orders SET status = ? WHERE id = ?').run(req.body.status, id);
-    if (info.changes === 0) throw new HttpError(404, 'Заказ не найден.');
-    const row = db.prepare('SELECT * FROM orders WHERE id = ?').get(id);
-    res.json({ order: serializeOrder(db, row) });
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      const info = db.prepare('UPDATE orders SET status = ? WHERE id = ?').run(req.body.status, id);
+      if (info.changes === 0) throw new HttpError(404, 'Заказ не найден.');
+      handleOrderStatusForPartner(db, id, req.body.status);
+      const row = db.prepare('SELECT * FROM orders WHERE id = ?').get(id);
+      db.exec('COMMIT');
+      res.json({ order: serializeOrder(db, row) });
+    } catch (error) {
+      try { db.exec('ROLLBACK'); } catch { /* ignore */ }
+      throw error;
+    }
   });
 
   // ---------- Uploads & SPA ----------

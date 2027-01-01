@@ -1953,7 +1953,7 @@ try {
     });
     check(topbar.sideRight <= topbar.viewport + 0.5 && topbar.sideLeft >= -0.5, 'верхняя панель админки не выходит за экран');
     check(
-      topbar.navLinks.length === 3 && topbar.navLinks.every((link) => link.width > 0 && link.right <= topbar.viewport + 0.5),
+      topbar.navLinks.length === 4 && topbar.navLinks.every((link) => link.width > 0 && link.right <= topbar.viewport + 0.5),
       'иконки разделов админки полностью видны в верхней панели',
     );
     check(

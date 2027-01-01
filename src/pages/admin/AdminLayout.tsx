@@ -7,6 +7,7 @@ import {
   LogOut,
   Package,
   Tags,
+  UsersRound,
 } from 'lucide-react';
 import { Logo } from '../../components/Logo';
 import { useAuth } from '../../context/AuthContext';
@@ -22,6 +23,7 @@ export default function AdminLayout() {
   const productsActive = path === '/admin' || path.startsWith('/admin/products');
   const categoriesActive = path.startsWith('/admin/categories');
   const ordersActive = path.startsWith('/admin/orders');
+  const partnersActive = path.startsWith('/admin/partners');
 
   const handleLogout = async () => {
     if (loggingOut) return;
@@ -57,6 +59,10 @@ export default function AdminLayout() {
           <Link to="/admin/orders" className={cx('admin__nav-link', ordersActive && 'is-active')}>
             <ClipboardList size={19} aria-hidden="true" />
             <span>Заказы</span>
+          </Link>
+          <Link to="/admin/partners" className={cx('admin__nav-link', partnersActive && 'is-active')}>
+            <UsersRound size={19} aria-hidden="true" />
+            <span>Partners</span>
           </Link>
         </nav>
 

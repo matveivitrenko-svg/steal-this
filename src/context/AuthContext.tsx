@@ -14,7 +14,9 @@ interface AuthContextValue {
   user: AuthUser | null;
   checking: boolean;
   login: (username: string, password: string) => Promise<AuthUser>;
+  loginCustomer: (email: string, password: string) => Promise<AuthUser>;
   logout: () => Promise<void>;
+  updateUser: (user: AuthUser) => void;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -27,7 +29,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     let mounted = true;
     api<{ user: AuthUser | null }>('/api/auth/me')
       .then((data) => {
-        if (mounted) setUser(data.user);
+        if (mounted) {
+          setUser(data.user ? { ...data.user, role: data.user.role ?? (data.user.username ? 'admin' : 'customer') } : null);
+        }
       })
       .catch(() => {
         if (mounted) setUser(null);
@@ -51,6 +55,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       method: 'POST',
       body: JSON.stringify({ username, password }),
     });
+    const user = { ...data.user, role: 'admin' as const };
+    setUser(user);
+    return user;
+  }, []);
+
+  const loginCustomer = useCallback(async (email: string, password: string) => {
+    const data = await api<{ user: AuthUser }>('/api/account/login', {
+      method: 'POST',
+      body: JSON.stringify({ email, password }),
+    });
     setUser(data.user);
     return data.user;
   }, []);
@@ -65,9 +79,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const updateUser = useCallback((nextUser: AuthUser) => setUser(nextUser), []);
+
   const value = useMemo<AuthContextValue>(
-    () => ({ user, checking, login, logout }),
-    [user, checking, login, logout],
+    () => ({ user, checking, login, loginCustomer, logout, updateUser }),
+    [user, checking, login, loginCustomer, logout, updateUser],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

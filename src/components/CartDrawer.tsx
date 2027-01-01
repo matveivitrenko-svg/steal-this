@@ -22,6 +22,7 @@ import {
   X,
 } from 'lucide-react';
 import { MAX_ITEM_QUANTITY, useCart } from '../context/CartContext';
+import { useAuth } from '../context/AuthContext';
 import { useCurrency } from '../context/CurrencyContext';
 import { useStore } from '../context/StoreContext';
 import { useDialog } from '../hooks/useDialog';
@@ -71,6 +72,7 @@ export function CartDrawer() {
     clearCart,
   } = useCart();
   const { refreshStore } = useStore();
+  const { user } = useAuth();
   const { formatPrice } = useCurrency();
   const navigate = useNavigate();
 
@@ -82,6 +84,10 @@ export function CartDrawer() {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [promoCode, setPromoCode] = useState('');
+  const [appliedPromo, setAppliedPromo] = useState<{ promoCode: string; discountPercent: number } | null>(null);
+  const [promoError, setPromoError] = useState('');
+  const [applyingPromo, setApplyingPromo] = useState(false);
   const submitLockRef = useRef(false);
 
   const handleClose = useCallback(() => {
@@ -90,6 +96,9 @@ export function CartDrawer() {
     setStep('cart');
     setErrors({});
     setSubmitError(null);
+    setPromoCode('');
+    setAppliedPromo(null);
+    setPromoError('');
   }, [submitting, closeCart]);
 
   useDialog(drawerRef, isOpen, handleClose);
@@ -99,12 +108,49 @@ export function CartDrawer() {
   }, [isOpen, refreshStore]);
 
   useEffect(() => {
+    if (user?.role !== 'customer') return;
+    setForm((current) => ({
+      ...current,
+      email: user.email ?? current.email,
+      name: user.name ?? current.name,
+      phone: user.phone ?? current.phone,
+    }));
+  }, [user]);
+
+  useEffect(() => {
     if (isOpen && step === 'cart' && bodyRef.current) bodyRef.current.scrollTop = 0;
   }, [step, isOpen]);
 
   if (!isOpen) return null;
 
-  const total = subtotal;
+  const discountAmount = appliedPromo ? Math.round(subtotal * appliedPromo.discountPercent / 100) : 0;
+  const total = subtotal - discountAmount;
+
+  const applyPromo = async () => {
+    setPromoError('');
+    if (user?.role !== 'customer' || !user.emailVerified) {
+      setPromoError('Войдите в аккаунт с подтверждённой почтой, чтобы применить промокод.');
+      return;
+    }
+    if (!promoCode.trim()) {
+      setPromoError('Введите промокод.');
+      return;
+    }
+    setApplyingPromo(true);
+    try {
+      const data = await api<{ promoCode: string; discountPercent: number }>('/api/partners/promo/validate', {
+        method: 'POST',
+        body: JSON.stringify({ promoCode: promoCode.trim() }),
+      });
+      setAppliedPromo(data);
+      setPromoCode(data.promoCode);
+    } catch (error) {
+      setAppliedPromo(null);
+      setPromoError(error instanceof Error ? error.message : 'Не удалось проверить промокод.');
+    } finally {
+      setApplyingPromo(false);
+    }
+  };
 
   const updateField = <K extends keyof CheckoutForm>(key: K, value: CheckoutForm[K]) => {
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -183,11 +229,15 @@ export function CartDrawer() {
             imageId: item.imageId,
             quantity: item.quantity,
           })),
+          promoCode: appliedPromo?.promoCode ?? '',
         }),
       });
       setReceipt(data.order);
       clearCart();
       setForm(EMPTY_FORM);
+      setPromoCode('');
+      setAppliedPromo(null);
+      setPromoError('');
       setErrors({});
       setStep('success');
       void refreshStore({ silent: true });
@@ -392,7 +442,7 @@ export function CartDrawer() {
                   </label>
                 </div>
                 <label className={cx('field', errors.email && 'has-error')}>
-                  <span className="field__label">Email (необязательно)</span>
+                  <span className="field__label">Email {user?.role === 'customer' ? '*' : '(необязательно)'}</span>
                   <input
                     className="input"
                     type="email"
@@ -400,6 +450,8 @@ export function CartDrawer() {
                     onChange={(event) => updateField('email', event.target.value)}
                     placeholder="you@example.com"
                     autoComplete="email"
+                    readOnly={user?.role === 'customer'}
+                    required={user?.role === 'customer'}
                     aria-invalid={Boolean(errors.email)}
                     aria-describedby={errors.email ? 'err-email' : undefined}
                   />
@@ -409,6 +461,37 @@ export function CartDrawer() {
                     </span>
                   )}
                 </label>
+                <div className="checkout-promo">
+                  <label className="field">
+                    <span className="field__label">Промокод STEAL this Partners</span>
+                    <input
+                      className="input"
+                      value={promoCode}
+                      onChange={(event) => {
+                        setPromoCode(event.target.value.toUpperCase());
+                        setAppliedPromo(null);
+                        setPromoError('');
+                      }}
+                      placeholder="Введите код партнёра"
+                      autoComplete="off"
+                      disabled={Boolean(appliedPromo)}
+                    />
+                  </label>
+                  {appliedPromo ? (
+                    <div className="checkout-promo__applied" role="status">
+                      <Check size={16} aria-hidden="true" />
+                      {appliedPromo.promoCode} · скидка {appliedPromo.discountPercent}% ({formatPrice(discountAmount)})
+                      <button type="button" onClick={() => { setAppliedPromo(null); setPromoCode(''); setPromoError(''); }}>Убрать</button>
+                    </div>
+                  ) : (
+                    <button className="btn btn--ghost checkout-promo__apply" type="button" onClick={() => void applyPromo()} disabled={applyingPromo}>
+                      {applyingPromo && <Loader2 size={16} className="spin" aria-hidden="true" />}
+                      Применить
+                    </button>
+                  )}
+                  {promoError && <p className="field__error" role="alert">{promoError}</p>}
+                  {!user?.emailVerified && <small className="checkout-promo__hint"><Link to="/account/login">Войти в подтверждённый аккаунт</Link> — промокод действует на первый заказ.</small>}
+                </div>
               </section>
 
               <section className="checkout-section">
@@ -570,6 +653,12 @@ export function CartDrawer() {
                   <dt>Товары</dt>
                   <dd>{formatPrice(receipt.subtotal)}</dd>
                 </div>
+                {receipt.discountAmount > 0 && (
+                  <div>
+                    <dt>Промокод {receipt.promoCode}</dt>
+                    <dd>−{formatPrice(receipt.discountAmount)}</dd>
+                  </div>
+                )}
                 <div>
                   <dt>Доставка</dt>
                   <dd>{receipt.shipping === 0 ? 'Бесплатно' : formatPrice(receipt.shipping)}</dd>
@@ -616,6 +705,12 @@ export function CartDrawer() {
                 <dt>Доставка</dt>
                 <dd>Бесплатно</dd>
               </div>
+              {discountAmount > 0 && (
+                <div>
+                  <dt>Промокод {appliedPromo?.promoCode}</dt>
+                  <dd>−{formatPrice(discountAmount)}</dd>
+                </div>
+              )}
               <div className="checkout-summary__total">
                 <dt>Итого</dt>
                 <dd>{formatPrice(total)}</dd>

@@ -8,7 +8,7 @@ export const PASSWORD_MAX_BYTES = 72;
 export const RESET_TOKEN_TTL_MS = 15 * 60 * 1000;
 const DUMMY_PASSWORD_HASH = bcrypt.hashSync(randomBytes(32).toString('base64url'), BCRYPT_ROUNDS);
 
-const hashToken = (token) => createHash('sha256').update(token).digest('hex');
+export const hashToken = (token) => createHash('sha256').update(token).digest('hex');
 
 export async function ensureAdmin(db, cfg) {
   const count = db.prepare('SELECT COUNT(*) AS count FROM admins').get().count;
@@ -98,6 +98,17 @@ export function createSession(db, adminId, cfg) {
   return { token, expiresAt };
 }
 
+export function createUserSession(db, userId, cfg) {
+  db.prepare('DELETE FROM sessions WHERE expires_at <= ?').run(new Date().toISOString());
+  const token = randomBytes(32).toString('hex');
+  const now = new Date();
+  const expiresAt = new Date(now.getTime() + cfg.sessionDays * 24 * 60 * 60 * 1000).toISOString();
+  db.prepare(
+    'INSERT INTO sessions (token_hash, admin_id, user_id, expires_at, created_at) VALUES (?, NULL, ?, ?, ?)',
+  ).run(hashToken(token), userId, expiresAt, now.toISOString());
+  return { token, expiresAt };
+}
+
 export function getSessionAdmin(db, token) {
   if (!token) return null;
   const tokenHash = hashToken(token);
@@ -105,7 +116,7 @@ export function getSessionAdmin(db, token) {
     .prepare(
       `SELECT s.token_hash, s.expires_at, a.id AS admin_id, a.username
        FROM sessions s JOIN admins a ON a.id = s.admin_id
-       WHERE s.token_hash = ?`,
+       WHERE s.token_hash = ? AND s.admin_id IS NOT NULL AND s.user_id IS NULL`,
     )
     .get(tokenHash);
   if (!row) return null;
@@ -114,6 +125,31 @@ export function getSessionAdmin(db, token) {
     return null;
   }
   return { adminId: row.admin_id, username: row.username, expiresAt: row.expires_at };
+}
+
+export function getSessionUser(db, token) {
+  if (!token) return null;
+  const tokenHash = hashToken(token);
+  const row = db
+    .prepare(
+      `SELECT s.token_hash, s.expires_at, u.id, u.email, u.full_name, u.phone, u.email_verified_at
+       FROM sessions s JOIN users u ON u.id = s.user_id
+       WHERE s.token_hash = ? AND s.user_id IS NOT NULL AND s.admin_id IS NULL AND u.disabled_at IS NULL`,
+    )
+    .get(tokenHash);
+  if (!row) return null;
+  if (new Date(row.expires_at).getTime() <= Date.now()) {
+    db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(tokenHash);
+    return null;
+  }
+  return {
+    id: row.id,
+    email: row.email,
+    name: row.full_name,
+    phone: row.phone,
+    emailVerified: Boolean(row.email_verified_at),
+    expiresAt: row.expires_at,
+  };
 }
 
 export function destroySession(db, token) {
@@ -155,6 +191,18 @@ export function requireAdmin(db, cfg) {
       return res.status(401).json({ error: 'Требуется авторизация администратора.' });
     }
     req.admin = admin;
+    next();
+  };
+}
+
+export function requireAccount(db) {
+  return (req, res, next) => {
+    if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) && req.get('X-Requested-With') !== 'XMLHttpRequest') {
+      return res.status(403).json({ error: 'Запрос отклонён: отсутствует обязательный заголовок.' });
+    }
+    const user = getSessionUser(db, req.cookies?.[SESSION_COOKIE]);
+    if (!user) return res.status(401).json({ error: 'Войдите в аккаунт.' });
+    req.account = user;
     next();
   };
 }

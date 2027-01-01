@@ -176,6 +176,12 @@ function OrderCard({
             <dt>Товары</dt>
             <dd>{formatPrice(order.subtotal)}</dd>
           </div>
+          {order.discountAmount > 0 && (
+            <div>
+              <dt>Промокод {order.promoCode}</dt>
+              <dd>−{formatPrice(order.discountAmount)}</dd>
+            </div>
+          )}
           <div>
             <dt>Доставка</dt>
             <dd>{order.shipping === 0 ? 'Бесплатно' : formatPrice(order.shipping)}</dd>

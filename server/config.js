@@ -43,6 +43,8 @@ export function loadConfig(overrides = {}) {
     githubDataRemoteUrl: (process.env.GITHUB_DATA_REMOTE_URL || '').trim(),
     githubApiUrl: (process.env.GITHUB_API_URL || 'https://api.github.com').trim(),
     publicUrl: (process.env.PUBLIC_URL || '').trim().replace(/\/+$/, ''),
+    resendApiKey: (process.env.RESEND_API_KEY || '').trim(),
+    emailFrom: (process.env.EMAIL_FROM || '').trim(),
     ...overrides,
   };
   const isWithin = (candidate, parent) => {

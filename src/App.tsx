@@ -13,6 +13,7 @@ const HomePage = lazy(() => import('./pages/HomePage'));
 const CatalogPage = lazy(() => import('./pages/CatalogPage'));
 const DirectProductPage = lazy(() => import('./pages/DirectProductPage'));
 const PrivacyPage = lazy(() => import('./pages/PrivacyPage'));
+const AccountPage = lazy(() => import('./pages/AccountPage'));
 const NotFoundPage = lazy(() => import('./pages/NotFoundPage'));
 const ProductModal = lazy(() =>
   import('./components/ProductModal').then((module) => ({ default: module.ProductModal })),
@@ -27,6 +28,7 @@ const AdminProducts = lazy(() => import('./pages/admin/AdminProducts'));
 const AdminProductForm = lazy(() => import('./pages/admin/AdminProductForm'));
 const AdminCategories = lazy(() => import('./pages/admin/AdminCategories'));
 const AdminOrders = lazy(() => import('./pages/admin/AdminOrders'));
+const AdminPartners = lazy(() => import('./pages/admin/AdminPartners'));
 
 function ProductFormRoute() {
   const { id } = useParams<{ id: string }>();
@@ -73,6 +75,7 @@ function AppRoutes() {
           <Route path="/catalog" element={<CatalogPage />} />
           <Route path="/product/:slug" element={<DirectProductPage />} />
           <Route path="/privacy" element={<PrivacyPage />} />
+          <Route path="/account/*" element={<AccountPage />} />
           <Route path="/admin/login" element={<AdminLogin />} />
           <Route path="/admin/reset-password" element={<AdminPasswordReset />} />
           <Route path="/admin" element={<ProtectedRoute />}>
@@ -82,6 +85,7 @@ function AppRoutes() {
               <Route path="products/:id/edit" element={<ProductFormRoute />} />
               <Route path="categories" element={<AdminCategories />} />
               <Route path="orders" element={<AdminOrders />} />
+              <Route path="partners" element={<AdminPartners />} />
             </Route>
           </Route>
           <Route path="*" element={<NotFoundPage />} />
