@@ -759,6 +759,24 @@
   margin-bottom: 16px;
 }
 
+.admin-form-alert__content {
+  flex: 1;
+  min-width: 0;
+}
+
+.admin-form-alert__content p {
+  margin: 0;
+}
+
+.admin-form-alert__list {
+  margin: 6px 0 0;
+  padding-left: 18px;
+}
+
+.admin-form-alert__list li + li {
+  margin-top: 3px;
+}
+
 .pform__grid {
   display: grid;
   grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);

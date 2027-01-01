@@ -40,6 +40,16 @@ const MAX_IMAGES = 50;
 const MAX_IMAGE_MB = 12;
 const MAX_IMAGE_BYTES = MAX_IMAGE_MB * 1024 * 1024;
 const ACCEPTED_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/avif'];
+const FORM_ERROR_LABELS: Record<string, string> = {
+  name: 'Название',
+  price: 'Цена',
+  categoryId: 'Категория',
+  description: 'Описание',
+  material: 'Материал',
+  colors: 'Цвета',
+  sizes: 'Размеры',
+  images: 'Фотографии',
+};
 
 interface GalleryItem {
   key: string;
@@ -154,9 +164,20 @@ export default function AdminProductForm() {
     setFormError(null);
   };
 
+  const clearImageError = () => {
+    setImageError(null);
+    setFieldErrors((prev) => {
+      if (!prev.images) return prev;
+      const next = { ...prev };
+      delete next.images;
+      return next;
+    });
+    setFormError(null);
+  };
+
   const addFiles = (incoming: File[]) => {
     if (incoming.length === 0) return;
-    setImageError(null);
+    clearImageError();
 
     const remaining = MAX_IMAGES - gallery.length;
     if (remaining <= 0) {
@@ -228,7 +249,7 @@ export default function AdminProductForm() {
     const next = gallery.filter((entry) => entry.key !== item.key);
     setGallery(next);
     if (mainRef === item.ref) setMainRef(next[0]?.ref ?? '');
-    setImageError(null);
+    clearImageError();
   };
 
   const moveImage = (index: number, delta: number) => {
@@ -283,17 +304,21 @@ export default function AdminProductForm() {
     else if (colors.some((color) => color.length > 300)) errors.colors = 'Каждый цвет — не длиннее 300 символов.';
 
     const hasColorAssignments = colors.length > 1 || gallery.some((item) => item.color);
+    const mediaErrors: string[] = [];
     if (hasColorAssignments && colors.some((color) => !gallery.some((item) => item.color === color))) {
-      errors.images = 'Привяжите к каждому цвету хотя бы одну фотографию.';
+      const missingColors = colors.filter((color) => !gallery.some((item) => item.color === color));
+      mediaErrors.push(`Привяжите хотя бы одну фотографию к каждому цвету: ${missingColors.join(', ')}.`);
     }
 
     if (gallery.length === 0) {
-      errors.images = 'Добавьте хотя бы одну фотографию.';
-      setImageError('Добавьте хотя бы одну фотографию товара.');
+      mediaErrors.push('Добавьте хотя бы одну фотографию товара.');
     } else if (!mainRef || !gallery.some((item) => item.ref === mainRef)) {
-      errors.images = 'Выберите главную фотографию.';
-      setImageError('Выберите главное фото — оно показывается в каталоге.');
+      mediaErrors.push('Выберите главное фото — оно показывается в каталоге.');
     }
+    if (mediaErrors.length > 0) {
+      errors.images = mediaErrors.join(' ');
+    }
+    setImageError(mediaErrors.length > 0 ? mediaErrors.join(' ') : null);
 
     setFieldErrors(errors);
     return {
@@ -460,7 +485,23 @@ export default function AdminProductForm() {
       {formError && (
         <div className="alert alert--error admin-form-alert" role="alert">
           <AlertCircle size={18} aria-hidden="true" />
-          <span>{formError}</span>
+          <div className="admin-form-alert__content">
+            <p>{formError}</p>
+            {(Object.entries(fieldErrors).length > 0 || imageError) && (
+              <ul className="admin-form-alert__list">
+                {Object.entries(fieldErrors).map(([field, message]) => (
+                  <li key={field}>
+                    <b>{FORM_ERROR_LABELS[field] ?? 'Поле'}:</b> {message}
+                  </li>
+                ))}
+                {imageError && !fieldErrors.images && (
+                  <li>
+                    <b>{FORM_ERROR_LABELS.images}:</b> {imageError}
+                  </li>
+                )}
+              </ul>
+            )}
+          </div>
         </div>
       )}
 
@@ -660,6 +701,7 @@ export default function AdminProductForm() {
                         })),
                       );
                       clearFieldError('colors');
+                      clearImageError();
                     }}
                     placeholder="Белый, Чёрный, Красный"
                     maxLength={300}
@@ -912,6 +954,7 @@ export default function AdminProductForm() {
                                       entry.key === item.key ? { ...entry, color } : entry,
                                     ),
                                   );
+                                  clearImageError();
                                 }}
                                 aria-label={`Цвет фотографии ${index + 1}`}
                               >

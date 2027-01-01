@@ -1288,9 +1288,23 @@ try {
       return tiles.length === 3 && tiles[2]?.classList.contains('is-main');
     });
     check(await mainIndex() === 2, 'перемещение фото меняет порядок, главное фото следует за своей фотографией');
+    await page.locator('.pform__submit--desktop button[type="submit"]').click();
+    await page.locator('.media-error').waitFor();
+    const colorMappingError = normalize(await page.locator('.media-error').innerText());
+    check(
+      colorMappingError.includes('Привяжите хотя бы одну фотографию к каждому цвету') &&
+        colorMappingError.includes('Красный') &&
+        colorMappingError.includes('Синий'),
+      'ошибка привязки фото показывает, каким цветам не назначен снимок',
+    );
+    check(
+      normalize(await page.locator('.admin-form-alert__list').innerText()).includes('Фотографии:'),
+      'сводка формы показывает подробности ошибки вместо общего сообщения',
+    );
     await page.locator('.media-tile__color select').nth(0).selectOption({ label: 'Синий' });
     await page.locator('.media-tile__color select').nth(1).selectOption({ label: 'Синий' });
     await page.locator('.media-tile__color select').nth(2).selectOption({ label: 'Красный' });
+    await page.locator('.media-error').waitFor({ state: 'detached' });
 
     await page.locator('.pform__submit--desktop button[type="submit"]').click();
     await page.waitForURL((url) => url.pathname === '/admin');
