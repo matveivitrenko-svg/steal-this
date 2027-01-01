@@ -45,6 +45,7 @@ export function loadConfig(overrides = {}) {
     publicUrl: (process.env.PUBLIC_URL || '').trim().replace(/\/+$/, ''),
     resendApiKey: (process.env.RESEND_API_KEY || '').trim(),
     emailFrom: (process.env.EMAIL_FROM || '').trim(),
+    emailReplyTo: (process.env.EMAIL_REPLY_TO || 'stealthissupport@gmail.com').trim(),
     ...overrides,
   };
   const isWithin = (candidate, parent) => {

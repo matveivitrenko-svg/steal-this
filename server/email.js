@@ -18,6 +18,7 @@ export async function sendTransactionalEmail(cfg, { to, subject, html, text }) {
     body: JSON.stringify({
       from: cfg.emailFrom,
       to: [to],
+      ...(cfg.emailReplyTo ? { reply_to: cfg.emailReplyTo } : {}),
       subject,
       html,
       text,

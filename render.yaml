@@ -17,7 +17,9 @@ services:
       - key: RESEND_API_KEY
         sync: false
       - key: EMAIL_FROM
-        sync: false
+        value: onboarding@resend.dev
+      - key: EMAIL_REPLY_TO
+        value: stealthissupport@gmail.com
       - key: AUTO_SEED
         value: "true"
       - key: SEED_SOURCE

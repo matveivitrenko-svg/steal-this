@@ -85,6 +85,7 @@ before(async () => {
     publicUrl: 'https://store.test',
     resendApiKey: 'test-resend-key',
     emailFrom: 'STEAL this <test@example.test>',
+    emailReplyTo: 'stealthissupport@gmail.com',
     freeShippingThreshold: 0,
     shippingCost: 0,
   });
@@ -354,6 +355,7 @@ test('account duplicate registration, reset tokens, and session revocation', asy
 
 test('a pending account can recover from delivery failure and complete verification', async () => {
   const email = 'retry-verification@example.test';
+  const usersBefore = db.prepare('SELECT COUNT(*) AS count FROM users').get().count;
   failEmailSend = true;
   const register = await request('POST', '/api/account/register', {
     json: { email, name: 'Retry User', password: 'Strong-account-password-123!' },
@@ -371,6 +373,11 @@ test('a pending account can recover from delivery failure and complete verificat
   failEmailSend = false;
   const resent = await request('POST', '/api/account/resend-verification', { json: { email } });
   assert.equal(resent.status, 200, JSON.stringify(resent.data));
+  assert.equal(
+    db.prepare('SELECT COUNT(*) AS count FROM users').get().count,
+    usersBefore + 1,
+    'resending confirmation reuses the pending account instead of creating duplicates',
+  );
   const verificationEmail = outbox.at(-1);
   assert.equal(verificationEmail.to, email);
   const token = new URL(verificationEmail.text.match(/https?:\/\/\S+/)[0]).searchParams.get('token');
