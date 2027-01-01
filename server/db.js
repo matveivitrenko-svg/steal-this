@@ -82,6 +82,8 @@ export function migrate(db) {
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       slug TEXT NOT NULL UNIQUE,
       name TEXT NOT NULL,
+      brand TEXT NOT NULL DEFAULT '' CHECK (length(brand) <= 60),
+      authenticity TEXT NOT NULL DEFAULT '' CHECK (authenticity IN ('', 'original', 'replica')),
       price INTEGER NOT NULL CHECK (price >= 0),
       description TEXT NOT NULL DEFAULT '',
       material TEXT NOT NULL DEFAULT '' CHECK (length(material) <= 500),
@@ -189,6 +191,12 @@ export function migrate(db) {
   }
   if (!hasColumn(db, 'products', 'material')) {
     db.exec("ALTER TABLE products ADD COLUMN material TEXT NOT NULL DEFAULT ''");
+  }
+  if (!hasColumn(db, 'products', 'brand')) {
+    db.exec("ALTER TABLE products ADD COLUMN brand TEXT NOT NULL DEFAULT '' CHECK (length(brand) <= 60)");
+  }
+  if (!hasColumn(db, 'products', 'authenticity')) {
+    db.exec("ALTER TABLE products ADD COLUMN authenticity TEXT NOT NULL DEFAULT '' CHECK (authenticity IN ('', 'original', 'replica'))");
   }
   if (!hasColumn(db, 'products', 'colors_input')) {
     db.exec("ALTER TABLE products ADD COLUMN colors_input TEXT NOT NULL DEFAULT '' CHECK (length(colors_input) <= 300)");
@@ -444,6 +452,8 @@ export function migrate(db) {
           id INTEGER PRIMARY KEY AUTOINCREMENT,
           slug TEXT NOT NULL UNIQUE,
           name TEXT NOT NULL,
+          brand TEXT NOT NULL DEFAULT '' CHECK (length(brand) <= 60),
+          authenticity TEXT NOT NULL DEFAULT '' CHECK (authenticity IN ('', 'original', 'replica')),
           price INTEGER NOT NULL CHECK (price >= 0),
           description TEXT NOT NULL DEFAULT '',
           material TEXT NOT NULL DEFAULT '' CHECK (length(material) <= 500),
@@ -459,11 +469,11 @@ export function migrate(db) {
           updated_at TEXT NOT NULL
         );
         INSERT INTO products_new (
-          id, slug, name, price, description, material, category_id, in_stock,
+          id, slug, name, brand, authenticity, price, description, material, category_id, in_stock,
           stock_status, is_popular, sizes, colors, colors_input, created_at, updated_at
         )
         SELECT
-          id, slug, name, price, description, material, category_id, in_stock,
+          id, slug, name, brand, authenticity, price, description, material, category_id, in_stock,
           stock_status, is_popular, sizes, colors, colors_input, created_at, updated_at
         FROM products;
         DROP TABLE products;

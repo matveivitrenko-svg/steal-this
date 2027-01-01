@@ -28,7 +28,7 @@ import { usePageTitle } from '../../hooks/usePageTitle';
 import { api, ApiError } from '../../lib/api';
 import { cx, formatPrice } from '../../lib/format';
 import { productStockStatus, STOCK_OPTIONS } from '../../lib/stock';
-import type { Product, StockStatus } from '../../types';
+import type { AuthenticityStatus, Product, StockStatus } from '../../types';
 
 const STOCK_DESCRIPTIONS: Record<StockStatus, string> = {
   in_stock: 'Покупатели смогут добавить товар в корзину и оформить заказ.',
@@ -44,6 +44,8 @@ const FORM_ERROR_LABELS: Record<string, string> = {
   name: 'Название',
   price: 'Цена',
   categoryId: 'Категория',
+  brand: 'Бренд',
+  authenticity: 'Оригинальность',
   description: 'Описание',
   material: 'Материал',
   colors: 'Цвета',
@@ -85,6 +87,8 @@ export default function AdminProductForm() {
   );
 
   const [name, setName] = useState('');
+  const [brand, setBrand] = useState('');
+  const [authenticity, setAuthenticity] = useState<AuthenticityStatus>('');
   const [price, setPrice] = useState('');
   const [categoryId, setCategoryId] = useState('');
   const [description, setDescription] = useState('');
@@ -128,6 +132,8 @@ export default function AdminProductForm() {
     if (isEdit) {
       if (!product) return;
       setName(product.name);
+      setBrand(product.brand ?? '');
+      setAuthenticity(product.authenticity ?? '');
       setPrice(String(product.price));
       setCategoryId(String(product.categoryId));
       setDescription(product.description);
@@ -266,6 +272,9 @@ export default function AdminProductForm() {
     if (trimmedName.length < 2) errors.name = 'Укажите название (минимум 2 символа).';
     else if (trimmedName.length > 120) errors.name = 'Не более 120 символов.';
 
+    const normalizedBrand = brand.trim().replace(/\s+/g, ' ');
+    if (normalizedBrand.length > 60) errors.brand = 'Не более 60 символов.';
+
     const priceNumber = Number(price);
     if (!price.trim() || !Number.isInteger(priceNumber) || priceNumber < 1) {
       errors.price = 'Укажите целую цену больше нуля.';
@@ -324,6 +333,7 @@ export default function AdminProductForm() {
     return {
       errors,
       priceNumber,
+      brand: normalizedBrand,
       material: normalizedMaterial,
       sizes: Array.from(new Set(sizes)),
       colors,
@@ -335,7 +345,7 @@ export default function AdminProductForm() {
     if (submitting) return;
     setFormError(null);
 
-    const { errors, priceNumber, material: normalizedMaterial, sizes, colors } = validate();
+    const { errors, priceNumber, brand: normalizedBrand, material: normalizedMaterial, sizes, colors } = validate();
     if (Object.keys(errors).length > 0) {
       setFormError('Проверьте выделенные поля и исправьте ошибки.');
       window.requestAnimationFrame(() => {
@@ -370,6 +380,8 @@ export default function AdminProductForm() {
 
     const data = {
       name: name.trim(),
+      brand: normalizedBrand,
+      authenticity,
       price: priceNumber,
       categoryId: Number(categoryId),
       description: description.trim(),
@@ -613,6 +625,51 @@ export default function AdminProductForm() {
                           Управлять категориями
                         </Link>
                       </span>
+                    )}
+                  </label>
+                </div>
+                <div className="pform__row">
+                  <label className={cx('field', fieldErrors.brand && 'has-error')}>
+                    <span className="field__label">Бренд</span>
+                    <input
+                      id={inputId('brand')}
+                      className="input"
+                      type="text"
+                      value={brand}
+                      onChange={(event) => {
+                        setBrand(event.target.value);
+                        clearFieldError('brand');
+                      }}
+                      placeholder="Например, Nike"
+                      maxLength={60}
+                      aria-invalid={Boolean(fieldErrors.brand)}
+                    />
+                    {fieldErrors.brand ? (
+                      <span className="field__error">{fieldErrors.brand}</span>
+                    ) : (
+                      <span className="field__hint">Укажите бренд для поиска и фильтра каталога.</span>
+                    )}
+                  </label>
+                  <label className={cx('field', fieldErrors.authenticity && 'has-error')}>
+                    <span className="field__label">Оригинальность</span>
+                    <select
+                      id={inputId('authenticity')}
+                      className="input select"
+                      value={authenticity}
+                      onChange={(event) => {
+                        setAuthenticity(event.target.value as AuthenticityStatus);
+                        clearFieldError('authenticity');
+                      }}
+                      aria-invalid={Boolean(fieldErrors.authenticity)}
+                    >
+                      <option value="">Не указано</option>
+                      <option value="original">Оригинал</option>
+                      <option value="replica">Реплика</option>
+                    </select>
+                    {fieldErrors.authenticity ? (
+                      <span className="field__error">{fieldErrors.authenticity}</span>
+                    ) : (
+                      <span className="field__hint">Показываем метку только после вашего подтверждения.</span>
                     )}
                   </label>
                 </div>

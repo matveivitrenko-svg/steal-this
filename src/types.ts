@@ -16,11 +16,14 @@ export interface ProductImage {
 }
 
 export type StockStatus = 'in_stock' | 'on_order' | 'out_of_stock';
+export type AuthenticityStatus = 'original' | 'replica' | '';
 
 export interface Product {
   id: number;
   slug: string;
   name: string;
+  brand: string;
+  authenticity: AuthenticityStatus;
   price: number;
   description: string;
   material: string;

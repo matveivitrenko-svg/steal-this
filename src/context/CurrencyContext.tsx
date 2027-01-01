@@ -46,6 +46,7 @@ interface CurrencyContextValue {
   setCurrency: (currency: CurrencyCode) => void;
   formatPrice: (usdAmount: number) => string;
   formatUsdPrice: (usdAmount: number) => string;
+  toUsdAmount: (displayAmount: number) => number | null;
 }
 
 const CurrencyContext = createContext<CurrencyContextValue | null>(null);
@@ -192,6 +193,12 @@ export function CurrencyProvider({ children }: { children: ReactNode }) {
     if (currency === 'USD' || converted <= 0) return formatCurrency(converted, currency);
     return formatCurrency(roundDisplayPriceTo99(converted), currency, { fractionDigits: 2 });
   }, [currency, cachedRates.rates]);
+  const toUsdAmount = useCallback((displayAmount: number) => {
+    if (!Number.isFinite(displayAmount) || displayAmount < 0) return null;
+    if (currency === 'USD') return displayAmount;
+    const rate = cachedRates.rates[currency];
+    return Number.isFinite(rate) && rate > 0 ? displayAmount / rate : null;
+  }, [currency, cachedRates.rates]);
 
   const value = useMemo<CurrencyContextValue>(
     () => ({
@@ -203,6 +210,7 @@ export function CurrencyProvider({ children }: { children: ReactNode }) {
       setCurrency,
       formatPrice,
       formatUsdPrice,
+      toUsdAmount,
     }),
     [
       currency,
@@ -213,6 +221,7 @@ export function CurrencyProvider({ children }: { children: ReactNode }) {
       setCurrency,
       formatPrice,
       formatUsdPrice,
+      toUsdAmount,
     ],
   );
 

@@ -17,6 +17,8 @@ import {
 import { Header } from '../components/Header';
 import { Footer } from '../components/Footer';
 import { ProductCard } from '../components/ProductCard';
+import { useFavorites } from '../context/FavoritesContext';
+import { useCurrency } from '../context/CurrencyContext';
 import { useStore } from '../context/StoreContext';
 import { usePageTitle } from '../hooks/usePageTitle';
 import { cx, formatCount } from '../lib/format';
@@ -60,6 +62,8 @@ function CatalogSkeleton() {
 export default function CatalogPage() {
   usePageTitle('Каталог');
   const { products, categories, loading, error, refreshStore, newestIds } = useStore();
+  const { productIds: favoriteIds } = useFavorites();
+  const { currency, toUsdAmount } = useCurrency();
   const [searchParams, setSearchParams] = useSearchParams();
   const searchTimer = useRef<number | null>(null);
 
@@ -67,7 +71,14 @@ export default function CatalogPage() {
   const catParam = searchParams.get('cat') ?? 'all';
   const sort = searchParams.get('sort') ?? 'new';
   const stockFilter = parseStockParam(searchParams.get('stock'));
+  const brandFilter = searchParams.get('brand') ?? '';
+  const sizeFilter = searchParams.get('size') ?? '';
+  const qualityFilter = searchParams.get('quality') ?? '';
+  const minPriceText = searchParams.get('min') ?? '';
+  const maxPriceText = searchParams.get('max') ?? '';
+  const favoritesOnly = searchParams.get('favorites') === '1';
   const [queryInput, setQueryInput] = useState(q);
+  const [suggestionsOpen, setSuggestionsOpen] = useState(false);
 
   useEffect(() => {
     setQueryInput(q);
@@ -112,16 +123,44 @@ export default function CatalogPage() {
   };
 
   const activeSort = SORT_OPTIONS.some((option) => option.value === sort) ? sort : 'new';
-  const hasActiveFilters = Boolean(q.trim()) || catParam !== 'all' || Boolean(stockFilter) || activeSort !== 'new';
+  const minPrice = minPriceText === '' ? null : toUsdAmount(Number(minPriceText));
+  const maxPrice = maxPriceText === '' ? null : toUsdAmount(Number(maxPriceText));
+  const brands = useMemo(
+    () => [...new Set(products.map((product) => product.brand.trim()).filter(Boolean))]
+      .sort((a, b) => a.localeCompare(b, 'ru')),
+    [products],
+  );
+  const sizes = useMemo(
+    () => [...new Set(products.flatMap((product) => product.sizes))].sort((a, b) => a.localeCompare(b, 'ru', { numeric: true })),
+    [products],
+  );
+  const suggestions = useMemo(() => {
+    const needle = queryInput.trim().toLocaleLowerCase('ru-RU');
+    if (needle.length < 2) return [];
+    return products
+      .filter((product) => `${product.name} ${product.brand} ${product.categoryName}`.toLocaleLowerCase('ru-RU').includes(needle))
+      .slice(0, 5);
+  }, [products, queryInput]);
+  const hasActiveFilters = Boolean(q.trim()) ||
+    catParam !== 'all' ||
+    Boolean(stockFilter) ||
+    activeSort !== 'new' ||
+    Boolean(brandFilter || sizeFilter || qualityFilter || minPriceText || maxPriceText || favoritesOnly);
 
   const filtered = useMemo(() => {
     const needle = q.trim().toLowerCase();
     const list = products.filter((product) => {
       if (catParam !== 'all' && String(product.categoryId) !== catParam) return false;
       if (stockFilter && productStockStatus(product) !== stockFilter) return false;
+      if (brandFilter && product.brand !== brandFilter) return false;
+      if (sizeFilter && !product.sizes.includes(sizeFilter)) return false;
+      if (qualityFilter && product.authenticity !== qualityFilter) return false;
+      if (minPrice !== null && product.price < minPrice) return false;
+      if (maxPrice !== null && product.price > maxPrice) return false;
+      if (favoritesOnly && !favoriteIds.includes(product.id)) return false;
       if (!needle) return true;
-      return `${product.name} ${product.categoryName} ${product.description}`
-        .toLowerCase()
+      return `${product.name} ${product.brand} ${product.categoryName} ${product.description}`
+        .toLocaleLowerCase('ru-RU')
         .includes(needle);
     });
 
@@ -134,7 +173,7 @@ export default function CatalogPage() {
       }
       return byNew;
     });
-  }, [products, q, catParam, stockFilter, activeSort]);
+  }, [products, q, catParam, stockFilter, activeSort, brandFilter, sizeFilter, qualityFilter, minPrice, maxPrice, favoritesOnly, favoriteIds]);
 
   const shownLabel =
     loading || error
@@ -170,30 +209,60 @@ export default function CatalogPage() {
 
           <div className="catalog-toolbar">
             <div className="catalog-toolbar__row">
-              <label className="search-field">
-                <Search size={19} aria-hidden="true" />
-                <input
-                  type="search"
-                  value={queryInput}
-                  onChange={(event) => handleQueryChange(event.target.value)}
-                  placeholder="Найти кроссовки, худи, рюкзак…"
-                  aria-label="Поиск по каталогу"
-                  autoComplete="off"
-                />
-                {queryInput && (
-                  <button
-                    type="button"
-                    aria-label="Очистить поиск"
-                    onClick={() => {
-                      setQueryInput('');
-                      if (searchTimer.current) window.clearTimeout(searchTimer.current);
-                      patchParams({ q: null });
+              <div className="catalog-search">
+                <label className="search-field">
+                  <Search size={19} aria-hidden="true" />
+                  <input
+                    type="search"
+                    value={queryInput}
+                    onFocus={() => setSuggestionsOpen(true)}
+                    onBlur={() => setSuggestionsOpen(false)}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Escape') setSuggestionsOpen(false);
                     }}
-                  >
-                    <X size={17} aria-hidden="true" />
-                  </button>
+                    onChange={(event) => handleQueryChange(event.target.value)}
+                    placeholder="Найти кроссовки, худи, рюкзак…"
+                    aria-label="Поиск по каталогу"
+                    aria-expanded={suggestionsOpen && suggestions.length > 0}
+                    aria-controls="catalog-search-suggestions"
+                    autoComplete="off"
+                  />
+                  {queryInput && (
+                    <button
+                      type="button"
+                      aria-label="Очистить поиск"
+                      onClick={() => {
+                        setQueryInput('');
+                        setSuggestionsOpen(true);
+                        if (searchTimer.current) window.clearTimeout(searchTimer.current);
+                        patchParams({ q: null });
+                      }}
+                    >
+                      <X size={17} aria-hidden="true" />
+                    </button>
+                  )}
+                </label>
+                {suggestionsOpen && suggestions.length > 0 && (
+                  <div className="catalog-search__suggestions" id="catalog-search-suggestions" role="listbox" aria-label="Подсказки товаров">
+                    {suggestions.map((product) => (
+                      <button
+                        key={product.id}
+                        type="button"
+                        role="option"
+                        onPointerDown={(event) => event.preventDefault()}
+                        onClick={() => {
+                          setQueryInput(product.name);
+                          patchParams({ q: product.name });
+                          setSuggestionsOpen(false);
+                        }}
+                      >
+                        <span>{product.name}</span>
+                        <small>{product.brand || product.categoryName}</small>
+                      </button>
+                    ))}
+                  </div>
                 )}
-              </label>
+              </div>
 
               <div className="catalog-toolbar__controls">
                 <label className="select-field">
@@ -252,8 +321,69 @@ export default function CatalogPage() {
                   </button>
                 );
               })}
+              <button
+                type="button"
+                className={cx('category-chip', favoritesOnly && 'is-active')}
+                aria-pressed={favoritesOnly}
+                onClick={() => patchParams({ favorites: favoritesOnly ? null : '1' })}
+              >
+                Избранное
+                <span>{favoriteIds.length}</span>
+              </button>
             </div>
           </nav>
+
+          <details className="catalog-filter-panel">
+            <summary><span>Фильтры</span><ChevronDown size={17} aria-hidden="true" /></summary>
+            <div className="catalog-filter-panel__grid">
+              <label className="catalog-filter-field">
+                <span>Бренд</span>
+                <select value={brandFilter} onChange={(event) => patchParams({ brand: event.target.value || null })}>
+                  <option value="">Любой бренд</option>
+                  {brands.map((brand) => <option key={brand} value={brand}>{brand}</option>)}
+                </select>
+              </label>
+              <label className="catalog-filter-field">
+                <span>Размер</span>
+                <select value={sizeFilter} onChange={(event) => patchParams({ size: event.target.value || null })}>
+                  <option value="">Любой размер</option>
+                  {sizes.map((size) => <option key={size} value={size}>{size}</option>)}
+                </select>
+              </label>
+              <label className="catalog-filter-field">
+                <span>Качество</span>
+                <select value={qualityFilter} onChange={(event) => patchParams({ quality: event.target.value || null })}>
+                  <option value="">Не важно</option>
+                  <option value="original">Оригинал</option>
+                  <option value="replica">Реплика</option>
+                </select>
+              </label>
+              <label className="catalog-filter-field">
+                <span>Цена от ({currency})</span>
+                <input
+                  type="number"
+                  min="0"
+                  inputMode="decimal"
+                  value={minPriceText}
+                  onChange={(event) => patchParams({ min: event.target.value || null })}
+                  placeholder="Любая"
+                  aria-label={`Минимальная цена в ${currency}`}
+                />
+              </label>
+              <label className="catalog-filter-field">
+                <span>Цена до ({currency})</span>
+                <input
+                  type="number"
+                  min="0"
+                  inputMode="decimal"
+                  value={maxPriceText}
+                  onChange={(event) => patchParams({ max: event.target.value || null })}
+                  placeholder="Любая"
+                  aria-label={`Максимальная цена в ${currency}`}
+                />
+              </label>
+            </div>
+          </details>
 
           <div className="catalog-meta">
             <span aria-live="polite" data-testid="catalog-count">
@@ -294,6 +424,7 @@ export default function CatalogPage() {
                   product={product}
                   isNew={newestIds.has(product.id)}
                   index={index}
+                  prioritizeImage={index === 0}
                 />
               ))}
             </div>

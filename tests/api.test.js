@@ -514,6 +514,8 @@ test('creating a product: upload, order, main photo selection and file storage',
 
   const payload = {
     name: '  Тестовый   Кроссовок  ',
+    brand: '  Nike  ',
+    authenticity: 'original',
     price: '100',
     description: 'Описание тестового товара.',
     material: '  100%   хлопок  ',
@@ -539,6 +541,8 @@ test('creating a product: upload, order, main photo selection and file storage',
   state.product1 = product;
 
   assert.equal(product.name, 'Тестовый Кроссовок');
+  assert.equal(product.brand, 'Nike');
+  assert.equal(product.authenticity, 'original');
   assert.equal(product.price, 100);
   assert.equal(product.material, '100% хлопок');
   assert.equal(product.categoryId, state.shoes.id);
@@ -648,6 +652,8 @@ test('product creation validation: fields, MIME types, image references and limi
   const invalid = await createProduct(
     {
       name: 'A',
+      brand: 'b'.repeat(61),
+      authenticity: 'maybe',
       price: 0,
       description: 'x'.repeat(3001),
       material: 'x'.repeat(501),
@@ -662,7 +668,7 @@ test('product creation validation: fields, MIME types, image references and limi
     [file('ok.png', 'image/png', png)],
   );
   assert.equal(invalid.status, 422);
-  for (const field of ['name', 'price', 'description', 'material', 'categoryId', 'sizes', 'colors']) {
+  for (const field of ['name', 'brand', 'authenticity', 'price', 'description', 'material', 'categoryId', 'sizes', 'colors']) {
     assert.ok(invalid.data.fields[field], `expected error for ${field}`);
   }
 

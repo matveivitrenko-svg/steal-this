@@ -5,6 +5,7 @@ import { ScrollToTop } from './components/ScrollToTop';
 import { AuthProvider } from './context/AuthContext';
 import { CartProvider, useCart } from './context/CartContext';
 import { CurrencyProvider } from './context/CurrencyContext';
+import { FavoritesProvider } from './context/FavoritesContext';
 import { StoreProvider } from './context/StoreContext';
 import { ToastProvider } from './context/ToastContext';
 
@@ -112,9 +113,11 @@ export default function App() {
         <CurrencyProvider>
           <AuthProvider>
             <StoreProvider>
-              <CartProvider>
-                <AppRoutes />
-              </CartProvider>
+              <FavoritesProvider>
+                <CartProvider>
+                  <AppRoutes />
+                </CartProvider>
+              </FavoritesProvider>
             </StoreProvider>
           </AuthProvider>
         </CurrencyProvider>

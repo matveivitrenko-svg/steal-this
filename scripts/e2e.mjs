@@ -599,6 +599,20 @@ try {
     const cards = await readCards(page);
     check(cards.length === totalSeedProducts, 'каталог показывает все стартовые товары');
     check(cards.every((card) => card.images.length === 1), 'в карточке каталога ровно ОДНА фотография');
+    const catalogImageLoading = await page
+      .locator('.product-grid--catalog .product-card__media img')
+      .evaluateAll((images) =>
+        images.slice(0, 2).map((image) => ({
+          loading: image.loading,
+          fetchPriority: image.fetchPriority,
+        })),
+      );
+    check(
+      catalogImageLoading[0]?.loading === 'eager' &&
+        catalogImageLoading[0]?.fetchPriority === 'high' &&
+        catalogImageLoading[1]?.loading === 'lazy',
+      'первое фото каталога получает приоритет загрузки, остальные остаются отложенными',
+    );
     check(
       cards.every((card) => mainImages.has(card.images[0]?.src ?? '')),
       'фото в карточках каталога совпадают с главными фото товаров',
@@ -608,6 +622,28 @@ try {
 
     // Поиск
     const search = page.locator('input[aria-label="Поиск по каталогу"]');
+    await search.fill('Nike');
+    await page.locator('.catalog-search__suggestions button').first().waitFor();
+    check(await page.locator('.catalog-search__suggestions button').count() > 0, 'поиск показывает подсказки товаров по названию и бренду');
+    await page.locator('.catalog-search__suggestions button').first().click();
+    await page.waitForFunction(() => Boolean(new URLSearchParams(location.search).get('q')));
+    check(await page.locator('.catalog-search__suggestions').count() === 0, 'выбор подсказки применяет запрос и закрывает список');
+    await page.locator('.catalog-reset').click();
+    await waitForCardCount(page, totalSeedProducts);
+
+    const firstFavorite = page.locator('.product-card__favorite').first();
+    await firstFavorite.click();
+    check(await firstFavorite.getAttribute('aria-pressed') === 'true', 'товар добавляется в избранное');
+    check(
+      await page.evaluate(() => JSON.parse(localStorage.getItem('steal_this_favorites_v1') ?? '[]').length) === 1,
+      'избранное сохраняется в браузере без требования регистрации',
+    );
+    await page.getByRole('button', { name: /Избранное/ }).click();
+    await waitForCardCount(page, 1);
+    check(await page.locator('.product-card__favorite[aria-pressed="true"]').count() === 1, 'фильтр показывает избранные товары');
+    await page.locator('.catalog-reset').click();
+    await waitForCardCount(page, totalSeedProducts);
+
     await search.fill(af1.name);
     await page.waitForFunction((name) => new URLSearchParams(location.search).get('q') === name, af1.name);
     await waitForCardCount(page, 1);
@@ -747,13 +783,32 @@ try {
     await waitForCardCount(page, totalSeedProducts);
     const quickAdd = page.locator('.product-card__purchase--quick').first();
     await quickAdd.waitFor();
+    const quickAddArticle = quickAdd.locator('xpath=..');
     const desktopTarget = await quickAdd.boundingBox();
     check(Boolean(desktopTarget && desktopTarget.height >= 52), 'кнопка покупки в карточке товара крупная на desktop');
+    check(await quickAdd.isDisabled(), 'быстрое добавление заблокировано, пока не выбран обязательный размер');
+    const inlineSize = quickAddArticle.locator('.product-card__variants select[aria-label^="Размер для"]');
+    if (await inlineSize.count()) await inlineSize.selectOption({ index: 1 });
+    const inlineColor = quickAddArticle.locator('.product-card__variants select[aria-label^="Цвет для"]');
+    if (await inlineColor.count()) await inlineColor.selectOption({ index: 1 });
+    const selectedSize = await inlineSize.count() ? await inlineSize.inputValue() : null;
+    const selectedColor = await inlineColor.count()
+      ? await inlineColor.inputValue()
+      : await quickAddArticle.locator('.product-card__colors').getAttribute('aria-label').then((label) =>
+          label?.replace('Доступные цвета: ', '').split(', ')[0] ?? null,
+        );
+    check(await quickAdd.isEnabled(), 'быстрое добавление становится доступным после выбора варианта');
     await quickAdd.click();
-    await page.locator('.toast').filter({ hasText: 'Товар добавлен в корзину' }).waitFor();
+    await page.locator('.toast').filter({ hasText: 'Товар добавлен в корзину' }).last().waitFor();
     check(await page.locator('.header .cart-badge').innerText() === '1', 'быстрое добавление обновляет счётчик корзины');
     const storedCart = await page.evaluate(() => JSON.parse(localStorage.getItem('steal_this_cart_v2') ?? '[]'));
-    check(storedCart.length === 1 && storedCart[0].quantity === 1, 'быстрое добавление сохраняет одну позицию в localStorage');
+    check(
+      storedCart.length === 1 &&
+        storedCart[0].quantity === 1 &&
+        storedCart[0].size === selectedSize &&
+        storedCart[0].color === selectedColor,
+      'быстрое добавление сохраняет одну позицию с выбранными размером и цветом',
+    );
 
     for (const width of [375, 430]) {
       await page.setViewportSize({ width, height: 844 });
@@ -1307,6 +1362,8 @@ try {
     await page.locator('.pform__grid').waitFor();
 
     await page.locator('#product-name').fill('E2E Кроссовок');
+    await page.locator('#product-brand').fill('Nike');
+    await page.locator('#product-authenticity').selectOption('original');
     await page.locator('#product-price').fill('77');
     await page.locator('#product-category').selectOption({ label: 'Одежда' });
     await page.locator('#product-description').fill('Тестовое описание товара, созданного в E2E-проверке.');
@@ -1398,6 +1455,7 @@ try {
     check(Boolean(created), 'новый товар появился в публичном API витрины');
     check(created.price === 77 && created.categoryName === 'Одежда', 'цена и категория сохранены верно');
     check(created.material === '100% хлопок', 'материал сохраняется в товаре и API');
+    check(created.brand === 'Nike' && created.authenticity === 'original', 'бренд и подтверждённая оригинальность сохраняются в товаре');
     check(
       created.inStock === true && created.stockStatus === 'in_stock' && created.isPopular === true,
       'наличие и популярность сохранены',
@@ -1431,6 +1489,43 @@ try {
     check(newCard.images.length === 1 && newCard.images[0]?.src === created.mainImage, 'в каталоге у нового товара ровно одно главное фото');
     const newCardLocator = page.locator(`[data-testid="product-card"][href="/product/${created.slug}"]`);
     check(await newCardLocator.locator('.product-card__colors i').count() === 2, 'на карточке товара показаны 2 цветовые точки');
+    check(await newCardLocator.locator('.badge--original').innerText() === 'ORIGINAL', 'карточка показывает метку только установленной оригинальности');
+    await page.locator('.catalog-filter-panel').locator('summary').click();
+    await page.locator('.catalog-filter-field select').nth(0).selectOption({ label: 'Nike' });
+    await waitForCardCount(page, 1);
+    check((await readCards(page))[0]?.name === 'E2E Кроссовок', 'фильтр по бренду оставляет подходящий товар');
+    await page.locator('.catalog-filter-field select').nth(2).selectOption('original');
+    await waitForCardCount(page, 1);
+    check((await readCards(page))[0]?.name === 'E2E Кроссовок', 'фильтр качества показывает только подтверждённые оригиналы');
+    await page.locator('.catalog-filter-field select').nth(1).selectOption('M');
+    await waitForCardCount(page, 1);
+    check((await readCards(page))[0]?.name === 'E2E Кроссовок', 'фильтр размера учитывает выбранные размеры товара');
+    await page.locator('.catalog-filter-field input').nth(0).fill('70');
+    await page.locator('.catalog-filter-field input').nth(1).fill('80');
+    await waitForCardCount(page, 1);
+    check((await readCards(page))[0]?.name === 'E2E Кроссовок', 'фильтр цены работает в выбранной валюте');
+    await page.locator('.catalog-reset').click();
+    await waitForCardCount(page, totalSeedProducts + 1);
+    const createdArticle = newCardLocator.locator('xpath=..');
+    const createdVariantSize = createdArticle.locator('.product-card__variants select[aria-label^="Размер для"]');
+    const createdVariantColor = createdArticle.locator('.product-card__variants select[aria-label^="Цвет для"]');
+    const createdQuickAdd = createdArticle.locator('.product-card__purchase--quick');
+    check(await createdQuickAdd.isDisabled(), 'быстрое добавление нового товара ждёт выбора размера и цвета');
+    await createdVariantSize.selectOption('M');
+    await createdVariantColor.selectOption({ label: 'Синий' });
+    check(await createdQuickAdd.isEnabled(), 'после выбора размера и цвета товар готов к быстрому добавлению');
+    await createdQuickAdd.click();
+    await page.locator('.toast').filter({ hasText: 'Товар добавлен в корзину' }).last().waitFor();
+    const selectedVariantCart = await page.evaluate(() => JSON.parse(localStorage.getItem('steal_this_cart_v2') ?? '[]'));
+    check(
+      selectedVariantCart.length === 1 &&
+        selectedVariantCart[0].size === 'M' &&
+        selectedVariantCart[0].color === 'Синий',
+      'быстрое добавление вариативного товара сохраняет именно выбранные размер и цвет',
+    );
+    await page.locator('.header__cart').click();
+    await page.locator('.cart-item__remove').click();
+    await page.locator('.cart-drawer__close').click();
     await newCardLocator.click();
     await page.locator('.pdp').waitFor();
     check(await page.locator('.pdp-thumb').count() === 3, 'в карточке нового товара доступны все 3 фото');
@@ -1471,7 +1566,7 @@ try {
     await waitForSlide(page, created.images[0].url);
     await page.locator('.pdp-size').filter({ hasText: /^S$/ }).click();
     await page.locator('.pdp-add').click();
-    await page.locator('.toast').filter({ hasText: 'Товар добавлен в корзину' }).waitFor();
+    await page.locator('.toast').filter({ hasText: 'Товар добавлен в корзину' }).last().waitFor();
     const storedVariantCart = await page.evaluate(() => JSON.parse(localStorage.getItem('steal_this_cart_v2') ?? '[]'));
     check(
       storedVariantCart.length === 1 &&
@@ -1511,6 +1606,8 @@ try {
       .locator('#product-category')
       .evaluate((select) => select.options[select.selectedIndex]?.textContent?.trim());
     check(selectedCategory === 'Одежда', 'при редактировании выбрана категория товара «Одежда», а не первая из списка');
+    check(await page.locator('#product-brand').inputValue() === 'Nike', 'при редактировании загружен бренд товара');
+    check(await page.locator('#product-authenticity').inputValue() === 'original', 'при редактировании загружен статус оригинальности');
     check(await page.locator('#product-colors').inputValue() === 'Красный, Синий', 'в форме редактирования показаны текущие цвета товара');
     check(await page.locator('#product-material').inputValue() === '100% хлопок', 'в форме редактирования загружен материал товара');
     check(await page.locator('[data-testid="media-tile"]').count() === 3, 'в форме редактирования видны все 3 фото');
@@ -1552,6 +1649,7 @@ try {
     adminState.updated = updated;
     check(updated.name === 'E2E Кроссовок Updated' && updated.price === 88, 'новое название и цена сохранены');
     check(updated.material === '100% хлопок', 'материал не теряется при редактировании товара');
+    check(updated.brand === 'Nike' && updated.authenticity === 'original', 'бренд и оригинальность не теряются при редактировании');
     check(JSON.stringify(updated.colors) === JSON.stringify(['Синий', 'Зелёный']), 'изменённые цвета сохранены');
     check(
       JSON.stringify(updated.images.map((image) => image.color)) === JSON.stringify(['Синий', 'Зелёный', null]),
@@ -1829,6 +1927,15 @@ try {
       Math.max(...mobileTitleHeights) - Math.min(...mobileTitleHeights) < 1,
       'названия товаров выровнены на мобильной сетке',
     );
+    await page.locator('.catalog-filter-panel summary').click();
+    check(
+      await page.locator('.catalog-filter-panel__grid').evaluate((grid) =>
+        getComputedStyle(grid).gridTemplateColumns.split(' ').length === 2 &&
+        Array.from(grid.querySelectorAll('input, select')).every((field) => field.getBoundingClientRect().width >= 120),
+      ),
+      'мобильная панель фильтров показывает удобные двухколоночные поля',
+    );
+    await page.locator('.catalog-filter-panel summary').click();
     for (const width of [375, 430]) {
       await page.setViewportSize({ width, height: 844 });
       await assertNoOverflow(page, `каталог ${width}px`);

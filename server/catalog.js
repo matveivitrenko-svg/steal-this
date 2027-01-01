@@ -1,6 +1,7 @@
 import { HttpError } from './errors.js';
 
 export const STOCK_STATUSES = ['in_stock', 'on_order', 'out_of_stock'];
+export const AUTHENTICITY_STATUSES = ['', 'original', 'replica'];
 export const MAX_MATERIAL_LENGTH = 500;
 export const MAX_COLORS_FIELD_LENGTH = 300;
 
@@ -164,6 +165,8 @@ export function serializeProduct(productRow, categoryName, imageRows) {
     id: productRow.id,
     slug: productRow.slug,
     name: productRow.name,
+    brand: typeof productRow.brand === 'string' ? productRow.brand : '',
+    authenticity: AUTHENTICITY_STATUSES.includes(productRow.authenticity) ? productRow.authenticity : '',
     price: productRow.price,
     description: productRow.description,
     material: typeof productRow.material === 'string' ? productRow.material : '',
@@ -269,6 +272,13 @@ export function validateProductInput(db, raw) {
     fields.name = 'Название должно быть от 2 до 120 символов.';
   }
 
+  const brand = typeof raw.brand === 'string' ? raw.brand.trim().replace(/\s+/g, ' ') : '';
+  if (brand.length > 60) fields.brand = 'Бренд не должен превышать 60 символов.';
+  const authenticity = typeof raw.authenticity === 'string' ? raw.authenticity : '';
+  if (!AUTHENTICITY_STATUSES.includes(authenticity)) {
+    fields.authenticity = 'Выберите «Оригинал», «Реплика» или оставьте значение пустым.';
+  }
+
   const price = Number(raw.price);
   if (!Number.isInteger(price) || price < 1 || price > 10_000_000) {
     fields.price = 'Укажите целую цену от 1 до 10 000 000 $.';
@@ -316,6 +326,8 @@ export function validateProductInput(db, raw) {
 
   return {
     name,
+    brand,
+    authenticity,
     price,
     description,
     material,
