@@ -463,7 +463,7 @@ export function ProductModal() {
                       >
                         <i
                           className="pdp-color__dot"
-                          style={{ backgroundColor: colorSwatch(color) }}
+                          style={{ background: colorSwatch(color) }}
                           aria-hidden="true"
                         />
                         <span>{color}</span>

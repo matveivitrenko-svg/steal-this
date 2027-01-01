@@ -85,7 +85,7 @@ export function ProductCard({ product, isNew = false, index = 0 }: ProductCardPr
               aria-label={`Доступные цвета: ${product.colors.join(', ')}`}
             >
               {product.colors.slice(0, 5).map((color) => (
-                <i key={color} style={{ backgroundColor: colorSwatch(color) }} title={color} />
+                <i key={color} style={{ background: colorSwatch(color) }} title={color} />
               ))}
               {product.colors.length > 5 && (
                 <span className="product-card__colors-more">+{product.colors.length - 5}</span>

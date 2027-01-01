@@ -43,8 +43,139 @@ const COLOR_HEX: Record<string, string> = {
   серебристый: '#c0c2c6',
 };
 
-/** Возвращает цвет для кружка-свотча по названию цвета; для незнакомых — нейтральный. */
+const COLOR_WORDS: Record<string, string> = {
+  белый: '#f4f1ea',
+  белая: '#f4f1ea',
+  белое: '#f4f1ea',
+  белые: '#f4f1ea',
+  бело: '#f4f1ea',
+  white: '#f4f1ea',
+  молочный: '#f3ecdf',
+  молочная: '#f3ecdf',
+  молочное: '#f3ecdf',
+  молочные: '#f3ecdf',
+  айвори: '#f0e7d5',
+  ivory: '#f0e7d5',
+  черный: '#1c1c1a',
+  черная: '#1c1c1a',
+  черное: '#1c1c1a',
+  черные: '#1c1c1a',
+  черно: '#1c1c1a',
+  black: '#1c1c1a',
+  серый: '#8d9094',
+  серая: '#8d9094',
+  серое: '#8d9094',
+  серые: '#8d9094',
+  серо: '#8d9094',
+  grey: '#8d9094',
+  gray: '#8d9094',
+  красный: '#c4321f',
+  красная: '#c4321f',
+  красное: '#c4321f',
+  красные: '#c4321f',
+  красно: '#c4321f',
+  red: '#c4321f',
+  бордовый: '#6e1f2a',
+  бордовая: '#6e1f2a',
+  бордовое: '#6e1f2a',
+  бордовые: '#6e1f2a',
+  burgundy: '#6e1f2a',
+  синий: '#2d4f8f',
+  синяя: '#2d4f8f',
+  синее: '#2d4f8f',
+  синие: '#2d4f8f',
+  сине: '#2d4f8f',
+  blue: '#2d4f8f',
+  голубой: '#83b6da',
+  голубая: '#83b6da',
+  голубое: '#83b6da',
+  голубые: '#83b6da',
+  зелёный: '#3f7a4a',
+  зеленый: '#3f7a4a',
+  зелёная: '#3f7a4a',
+  зеленая: '#3f7a4a',
+  зелёное: '#3f7a4a',
+  зеленое: '#3f7a4a',
+  зелёные: '#3f7a4a',
+  зеленые: '#3f7a4a',
+  зелено: '#3f7a4a',
+  green: '#3f7a4a',
+  оливковый: '#6b6b3a',
+  хаки: '#8a8253',
+  бежевый: '#d7c4a5',
+  бежевая: '#d7c4a5',
+  бежевое: '#d7c4a5',
+  бежевые: '#d7c4a5',
+  beige: '#d7c4a5',
+  песочный: '#d9c6a0',
+  пшеничный: '#c9a66b',
+  коричневый: '#6b4a2f',
+  коричневая: '#6b4a2f',
+  коричневое: '#6b4a2f',
+  коричневые: '#6b4a2f',
+  brown: '#6b4a2f',
+  жёлтый: '#e4c441',
+  желтый: '#e4c441',
+  жёлтая: '#e4c441',
+  желтая: '#e4c441',
+  жёлтое: '#e4c441',
+  желтое: '#e4c441',
+  жёлтые: '#e4c441',
+  желтые: '#e4c441',
+  жёлто: '#e4c441',
+  желто: '#e4c441',
+  yellow: '#e4c441',
+  оранжевый: '#e8742b',
+  оранжевая: '#e8742b',
+  оранжевое: '#e8742b',
+  оранжевые: '#e8742b',
+  orange: '#e8742b',
+  розовый: '#e7a2b0',
+  розовая: '#e7a2b0',
+  розовое: '#e7a2b0',
+  розовые: '#e7a2b0',
+  pink: '#e7a2b0',
+  фиолетовый: '#6b4a9a',
+  фиолетовая: '#6b4a9a',
+  фиолетовое: '#6b4a9a',
+  фиолетовые: '#6b4a9a',
+  purple: '#6b4a9a',
+  золотой: '#c7a24a',
+  золотая: '#c7a24a',
+  золотое: '#c7a24a',
+  золотые: '#c7a24a',
+  золотистый: '#c7a24a',
+  серебристый: '#c0c2c6',
+  серебристая: '#c0c2c6',
+  серебристое: '#c0c2c6',
+  серебристые: '#c0c2c6',
+};
+
+/** Returns the named color, or a striped swatch when a label combines colors. */
 export function colorSwatch(name: string): string {
-  const key = name.trim().toLocaleLowerCase('ru-RU').replace(/\s+/g, '_');
-  return COLOR_HEX[key] ?? '#b9b2a6';
+  const normalized = name.trim().toLocaleLowerCase('ru-RU').replace(/ё/g, 'е');
+  const exactKey = normalized.replace(/\s+/g, '_');
+  if (COLOR_HEX[exactKey]) return COLOR_HEX[exactKey];
+
+  const words = normalized.match(/[a-zа-я]+/g) ?? [];
+  const hasDarkPrefix = words.some((word) => word === 'темно' || word === 'dark');
+  const colors = words
+    .map((word) => {
+      if (hasDarkPrefix && ['синий', 'синяя', 'синее', 'синие', 'сине', 'blue'].includes(word)) {
+        return COLOR_HEX.тёмно_синий;
+      }
+      return COLOR_WORDS[word];
+    })
+    .filter((color, index, list): color is string => Boolean(color) && list.indexOf(color) === index);
+
+  if (colors.length === 1) return colors[0];
+  if (colors.length > 1) {
+    const stops = colors.map((color, index) => {
+      const start = (index / colors.length) * 100;
+      const end = ((index + 1) / colors.length) * 100;
+      return `${color} ${start}% ${end}%`;
+    });
+    return `linear-gradient(135deg, ${stops.join(', ')})`;
+  }
+  return '#b9b2a6';
 }

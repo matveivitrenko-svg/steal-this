@@ -989,6 +989,14 @@ try {
       await page.locator('.pdp-color.is-selected').innerText().then(normalize) === 'Белый',
       'единственный доступный цвет «Белый» выбран автоматически',
     );
+    check(
+      await page.locator('.pdp-color.is-selected').evaluate((button) => getComputedStyle(button).color) !== 'rgb(255, 255, 255)',
+      'текст выбранного цвета остаётся тёмным и читаемым',
+    );
+    check(
+      await page.locator('.pdp-color__dot').first().evaluate((dot) => getComputedStyle(dot).backgroundColor) === 'rgb(244, 241, 234)',
+      'кружок цвета показывает оттенок, указанный рядом',
+    );
 
     // Без размера добавить нельзя
     await page.locator('.pdp-add').click();
@@ -1003,6 +1011,10 @@ try {
     check(
       await page.locator('.pdp-size.is-selected').innerText() === '40',
       'выбран первый доступный размер (40)',
+    );
+    check(
+      await page.locator('.pdp-size.is-selected').evaluate((button) => getComputedStyle(button).color) !== 'rgb(255, 255, 255)',
+      'текст выбранного размера остаётся тёмным и читаемым',
     );
     await page.locator('.pdp-add').click();
     const toast = page.locator('.toast').filter({ hasText: 'Товар добавлен в корзину' });
