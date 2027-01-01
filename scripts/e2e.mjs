@@ -1134,6 +1134,66 @@ try {
     await ctx.close();
   });
 
+  await step('Аккаунт: повторное письмо подтверждения и показ пароля', async () => {
+    const ctx = await createUsdContext({
+      viewport: { width: 390, height: 844 },
+      isMobile: true,
+      hasTouch: true,
+      deviceScaleFactor: 2,
+      locale: 'ru-RU',
+    });
+    const page = await ctx.newPage();
+    page.setDefaultTimeout(15000);
+    instrument(page, 'account-register');
+    await page.addInitScript(() => {
+      const realFetch = window.fetch.bind(window);
+      window.fetch = async (input, init) => {
+        const url = typeof input === 'string' ? input : input.url;
+        if (url.endsWith('/api/account/register')) {
+          return new Response(
+            JSON.stringify({ error: 'Аккаунт создан, но письмо не отправлено. Повторите отправку подтверждения позже.' }),
+            { status: 503, headers: { 'Content-Type': 'application/json' } },
+          );
+        }
+        if (url.endsWith('/api/account/resend-verification')) {
+          return new Response(
+            JSON.stringify({ ok: true, message: 'Если аккаунт существует и не подтверждён, письмо отправлено.' }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          );
+        }
+        return realFetch(input, init);
+      };
+    });
+
+    await page.goto(`${base}/account/register`, { waitUntil: 'domcontentloaded' });
+    await page.getByRole('heading', { name: 'Создай свой профиль.' }).waitFor();
+    const name = page.locator('input[autocomplete="name"]');
+    const email = page.locator('input[autocomplete="email"]');
+    const password = page.locator('input[autocomplete="new-password"]').first();
+    await name.fill('Тестовый покупатель');
+    await email.fill('retry@example.test');
+    await password.fill('Strong-account-password-123!');
+    check((await password.getAttribute('type')) === 'password', 'пароль регистрации по умолчанию скрыт');
+
+    await page.getByRole('button', { name: 'Показать пароль' }).click();
+    check((await password.getAttribute('type')) === 'text', 'глазок показывает введённый пароль');
+    check((await password.inputValue()) === 'Strong-account-password-123!', 'показ пароля не изменяет его значение');
+    await page.getByRole('button', { name: 'Скрыть пароль' }).click();
+    check((await password.getAttribute('type')) === 'password', 'повторное нажатие снова скрывает пароль');
+
+    await page.getByRole('button', { name: /Зарегистрироваться/ }).click();
+    await page.getByRole('alert').waitFor();
+    const resend = page.getByRole('button', { name: 'Отправить письмо подтверждения ещё раз' });
+    check(await resend.isVisible(), 'при сбое отправки доступен повторный запрос письма');
+    await resend.click();
+    await page.getByRole('status').waitFor();
+    check(
+      normalize(await page.getByRole('status').innerText()).includes('письмо отправлено'),
+      'после повторной отправки показывается понятное подтверждение',
+    );
+    await ctx.close();
+  });
+
   // =====================================================================
   const adminState = { productId: null, productSlug: '', created: null, updated: null };
   await step('Админ-панель: защита, вход и список товаров', async () => {

@@ -15,6 +15,7 @@ let server;
 let base;
 let outbox;
 let adminCookie;
+let failEmailSend = false;
 
 async function request(method, route, { json, cookie = '', xrw = method !== 'GET' } = {}) {
   const headers = {};
@@ -100,7 +101,10 @@ before(async () => {
   const app = createApp({
     db,
     config,
-    sendEmail: async (_cfg, message) => { outbox.push(message); },
+    sendEmail: async (_cfg, message) => {
+      if (failEmailSend) throw new Error('Resend test delivery failure');
+      outbox.push(message);
+    },
   });
   server = await new Promise((resolve, reject) => {
     const instance = app.listen(0, '127.0.0.1', () => resolve(instance));
@@ -346,4 +350,34 @@ test('account duplicate registration, reset tokens, and session revocation', asy
     json: { email, password: 'New-account-password-456!' },
   });
   assert.equal(newPassword.status, 200);
+});
+
+test('a pending account can recover from delivery failure and complete verification', async () => {
+  const email = 'retry-verification@example.test';
+  failEmailSend = true;
+  const register = await request('POST', '/api/account/register', {
+    json: { email, name: 'Retry User', password: 'Strong-account-password-123!' },
+  });
+  assert.equal(register.status, 503);
+  assert.equal(
+    db.prepare('SELECT email_verified_at FROM users WHERE email = ?').get(email).email_verified_at,
+    null,
+    'failed delivery leaves a pending account that can be recovered',
+  );
+
+  const failedRetry = await request('POST', '/api/account/resend-verification', { json: { email } });
+  assert.equal(failedRetry.status, 503, 'a failed provider response is not falsely reported as sent');
+
+  failEmailSend = false;
+  const resent = await request('POST', '/api/account/resend-verification', { json: { email } });
+  assert.equal(resent.status, 200, JSON.stringify(resent.data));
+  const verificationEmail = outbox.at(-1);
+  assert.equal(verificationEmail.to, email);
+  const token = new URL(verificationEmail.text.match(/https?:\/\/\S+/)[0]).searchParams.get('token');
+  const verified = await request('POST', '/api/account/verify-email', { json: { token } });
+  assert.equal(verified.status, 200, JSON.stringify(verified.data));
+  const loggedIn = await request('POST', '/api/account/login', {
+    json: { email, password: 'Strong-account-password-123!' },
+  });
+  assert.equal(loggedIn.status, 200, 'the original registration can finish after retrying email verification');
 });

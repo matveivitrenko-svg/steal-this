@@ -89,6 +89,54 @@
   color: var(--text-body);
 }
 
+.account-password-field__control {
+  position: relative;
+  display: block;
+}
+
+.account-form .account-password-field__control input {
+  padding-right: 52px;
+}
+
+.account-password-field__toggle {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  display: grid;
+  width: 40px;
+  height: 40px;
+  place-items: center;
+  transform: translateY(-50%);
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-body);
+  cursor: pointer;
+}
+
+.account-password-field__toggle:hover {
+  background: var(--paper);
+  color: var(--ink-primary);
+}
+
+.account-password-field__toggle:focus-visible {
+  outline: 2px solid var(--ink-primary);
+  outline-offset: 1px;
+}
+
+.account-password-field > small {
+  color: var(--text-body);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.account-resend {
+  width: 100%;
+  min-height: 46px;
+  margin: -8px 0 18px;
+  gap: 8px;
+}
+
 .account-form label small {
   color: var(--text-body);
   font-size: 11px;

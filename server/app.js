@@ -835,6 +835,7 @@ export function createApp({
         await sendAccountToken(req, user, 'verify', token);
       } catch (error) {
         console.error('[STEAL this.] Ошибка повторной отправки подтверждения:', error.message);
+        throw new HttpError(503, 'Не удалось отправить письмо. Проверьте почтовый адрес отправителя или попробуйте ещё раз позже.');
       }
     }
     res.json({ ok: true, message: 'Если аккаунт существует и не подтверждён, письмо отправлено.' });

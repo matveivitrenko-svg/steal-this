@@ -25,7 +25,14 @@ export async function sendTransactionalEmail(cfg, { to, subject, html, text }) {
     signal: AbortSignal.timeout(10_000),
   });
   if (!response.ok) {
-    const error = new Error('Почтовый сервис не смог отправить письмо.');
+    let providerMessage = '';
+    try {
+      const body = await response.json();
+      providerMessage = String(body.message ?? body.name ?? body.error ?? '').slice(0, 240);
+    } catch {
+      // Some upstream failures don't include a JSON response body.
+    }
+    const error = new Error(`Resend HTTP ${response.status}${providerMessage ? `: ${providerMessage}` : ''}`);
     error.code = 'EMAIL_DELIVERY_FAILED';
     throw error;
   }

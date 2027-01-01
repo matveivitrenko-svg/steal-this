@@ -1,8 +1,10 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent, type InputHTMLAttributes } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import {
   ArrowRight,
   Copy,
+  Eye,
+  EyeOff,
   ExternalLink,
   Loader2,
   LogOut,
@@ -87,6 +89,32 @@ const PAYOUT_STATUS: Record<string, string> = {
 
 function messageOf(error: unknown, fallback: string) {
   return error instanceof Error ? error.message : fallback;
+}
+
+function PasswordField({
+  label,
+  hint,
+  ...inputProps
+}: InputHTMLAttributes<HTMLInputElement> & { label: string; hint?: string }) {
+  const [visible, setVisible] = useState(false);
+  return (
+    <label className="account-password-field">
+      {label}
+      <span className="account-password-field__control">
+        <input {...inputProps} type={visible ? 'text' : 'password'} />
+        <button
+          className="account-password-field__toggle"
+          type="button"
+          aria-label={visible ? 'Скрыть пароль' : 'Показать пароль'}
+          aria-pressed={visible}
+          onClick={() => setVisible((current) => !current)}
+        >
+          {visible ? <EyeOff size={19} aria-hidden="true" /> : <Eye size={19} aria-hidden="true" />}
+        </button>
+      </span>
+      {hint && <small>{hint}</small>}
+    </label>
+  );
 }
 
 function AccountFrame({ children }: { children: React.ReactNode }) {
@@ -225,6 +253,24 @@ export default function AccountPage() {
     setSuccess(data.message);
   });
 
+  const resendVerification = async () => {
+    setError('');
+    setSuccess('');
+    setWorking(true);
+    try {
+      const data = await api<{ message: string }>('/api/account/resend-verification', {
+        method: 'POST',
+        body: JSON.stringify({ email: form.email }),
+      });
+      setEmail(form.email);
+      setSuccess(data.message);
+    } catch (cause) {
+      setError(messageOf(cause, 'Не удалось повторно отправить письмо.'));
+    } finally {
+      setWorking(false);
+    }
+  };
+
   const verifyEmail = async (event: FormEvent) => submit(event, async () => {
     await api('/api/account/verify-email', {
       method: 'POST',
@@ -321,7 +367,7 @@ export default function AccountPage() {
         {success && <div className="account-alert account-alert--success" role="status">{success}</div>}
         <form className="account-form" onSubmit={login}>
           <label>Email<input type="email" autoComplete="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} required /></label>
-          <label>Пароль<input type="password" autoComplete="current-password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} required /></label>
+          <PasswordField label="Пароль" autoComplete="current-password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} required />
           <div className="account-form__row"><Link to="/account/forgot-password">Забыли пароль?</Link></div>
           <button className="btn btn--dark btn--lg" disabled={working}>{working ? <Loader2 className="spin" size={18} /> : null}Войти <ArrowRight size={17} /></button>
         </form>
@@ -336,11 +382,17 @@ export default function AccountPage() {
       <AuthCard eyebrow="Новый аккаунт" title="Создай свой профиль." description="Потребуются email и пароль. Мы отправим ссылку для подтверждения адреса.">
         {error && <div className="account-alert account-alert--error" role="alert">{error}</div>}
         {success && <div className="account-alert account-alert--success" role="status">{success}</div>}
+        {error && form.email.includes('@') && (
+          <button className="btn btn--ghost account-resend" type="button" onClick={() => void resendVerification()} disabled={working}>
+            {working ? <Loader2 className="spin" size={17} /> : <RefreshCw size={17} />}
+            Отправить письмо подтверждения ещё раз
+          </button>
+        )}
         {!success && (
           <form className="account-form" onSubmit={register}>
             <label>Имя<input autoComplete="name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required minLength={2} maxLength={100} /></label>
             <label>Email<input type="email" autoComplete="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} required /></label>
-            <label>Пароль<input type="password" autoComplete="new-password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} required minLength={12} maxLength={72} /><small>Не менее 12 символов.</small></label>
+            <PasswordField label="Пароль" autoComplete="new-password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} required minLength={12} maxLength={72} hint="Не менее 12 символов." />
             <button className="btn btn--dark btn--lg" disabled={working}>{working ? <Loader2 className="spin" size={18} /> : null}Зарегистрироваться <ArrowRight size={17} /></button>
           </form>
         )}
@@ -370,7 +422,7 @@ export default function AccountPage() {
         {success && <div className="account-alert account-alert--success" role="status">{success}</div>}
         {!success && (
           <form className="account-form" onSubmit={resetPassword}>
-            <label>Новый пароль<input type="password" autoComplete="new-password" value={form.newPassword} onChange={(e) => setForm({ ...form, newPassword: e.target.value })} required minLength={12} maxLength={72} /></label>
+            <PasswordField label="Новый пароль" autoComplete="new-password" value={form.newPassword} onChange={(e) => setForm({ ...form, newPassword: e.target.value })} required minLength={12} maxLength={72} />
             <button className="btn btn--dark btn--lg" disabled={working}>{working ? <Loader2 className="spin" size={18} /> : null}Обновить пароль <ArrowRight size={17} /></button>
           </form>
         )}
@@ -474,8 +526,8 @@ export default function AccountPage() {
                 setForm({ ...form, currentPassword: '', newPassword: '' });
                 setSuccess('Пароль обновлён. Другие активные сессии завершены.');
               })}>
-                <label>Текущий пароль<input type="password" autoComplete="current-password" value={form.currentPassword} onChange={(e) => setForm({ ...form, currentPassword: e.target.value })} required /></label>
-                <label>Новый пароль<input type="password" autoComplete="new-password" minLength={12} maxLength={72} value={form.newPassword} onChange={(e) => setForm({ ...form, newPassword: e.target.value })} required /><small>Не менее 12 символов.</small></label>
+                <PasswordField label="Текущий пароль" autoComplete="current-password" value={form.currentPassword} onChange={(e) => setForm({ ...form, currentPassword: e.target.value })} required />
+                <PasswordField label="Новый пароль" autoComplete="new-password" minLength={12} maxLength={72} value={form.newPassword} onChange={(e) => setForm({ ...form, newPassword: e.target.value })} required hint="Не менее 12 символов." />
                 <button className="btn btn--dark" disabled={working}>Обновить пароль</button>
               </form>
             </section>
