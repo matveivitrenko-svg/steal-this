@@ -588,6 +588,13 @@ try {
     await page.goto(`${base}/catalog`, { waitUntil: 'domcontentloaded' });
     await waitForCardCount(page, totalSeedProducts);
     await assertNoOverflow(page, 'каталог desktop');
+    const catalogTitleHeights = await page.locator('.product-card__name').evaluateAll((titles) =>
+      titles.map((title) => title.getBoundingClientRect().height),
+    );
+    check(
+      Math.max(...catalogTitleHeights) - Math.min(...catalogTitleHeights) < 1,
+      'названия товаров в каталоге занимают ровно две строки и выровнены',
+    );
 
     const cards = await readCards(page);
     check(cards.length === totalSeedProducts, 'каталог показывает все стартовые товары');
@@ -1743,6 +1750,13 @@ try {
     await page.waitForURL((url) => url.pathname === '/catalog');
     await waitForCardCount(page, totalSeedProducts);
     await assertNoOverflow(page, 'каталог mobile');
+    const mobileTitleHeights = await page.locator('.product-card__name').evaluateAll((titles) =>
+      titles.map((title) => title.getBoundingClientRect().height),
+    );
+    check(
+      Math.max(...mobileTitleHeights) - Math.min(...mobileTitleHeights) < 1,
+      'названия товаров выровнены на мобильной сетке',
+    );
     for (const width of [375, 430]) {
       await page.setViewportSize({ width, height: 844 });
       await assertNoOverflow(page, `каталог ${width}px`);

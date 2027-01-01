@@ -1461,6 +1461,8 @@
 .product-card__name {
   display: -webkit-box;
   overflow: hidden;
+  height: 2.72em;
+  max-height: 2.72em;
   font-family: var(--font-display);
   font-size: clamp(14px, 1.18vw, 16px);
   font-weight: 580;
