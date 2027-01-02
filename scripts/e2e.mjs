@@ -480,7 +480,14 @@ try {
     await page.goto(`${base}/`, { waitUntil: 'domcontentloaded' });
     await page.locator('.hero__title').waitFor();
     const heroText = normalize(await page.locator('.hero__title').innerText());
-    check(heroText.includes('Хочешь') && heroText.includes('Забирай.'), 'hero содержит заголовок «Хочешь это? Забирай.»');
+    check(
+      heroText === 'LESS TALK. BETTER FINDS.',
+      'hero содержит заголовок «LESS TALK. BETTER FINDS.»',
+    );
+    check(
+      await page.locator('.hero').evaluate((hero) => hero.nextElementSibling?.id === 'popular'),
+      'популярные товары расположены сразу после первого экрана',
+    );
     check(normalize(await page.locator('.header').innerText()).includes('STEAL this.'), 'в шапке отображается логотип STEAL this.');
     const announceText = normalize(await page.locator('.announce').textContent());
     check(
@@ -492,11 +499,11 @@ try {
       normalize(await page.locator('.marquee').innerText()).includes('БЕСПЛАТНАЯ ДОСТАВКА ПО ВСЕМУ СНГ'),
       'бегущая строка подчёркивает бесплатную доставку по всему СНГ',
     );
-    const heroLeadText = normalize(await page.locator('.hero__lead').innerText());
+    const heroLeadText = normalize(await page.locator('.hero__description').innerText());
     check(
-      heroLeadText.includes('в любую часть СНГ') &&
-        heroLeadText.includes('бесплатно при покупке любого товара'),
-      'на главной указана бесплатная доставка в любую часть СНГ при покупке любого товара',
+      heroLeadText.includes('Кроссовки, одежда и аксессуары') &&
+        heroLeadText.includes('Оригинал и реплики'),
+      'описание hero коротко рассказывает о товарах магазина',
     );
     const servicesText = normalize(await page.locator('.services').textContent());
     check(
@@ -534,15 +541,13 @@ try {
     await waitForCardCount(page, 4, '#popular [data-testid="product-card"]');
     check(true, 'секции «Новинки» и «Популярное» показывают по 4 товара');
     check(
-      (await page.locator('.hero__actions .btn').count()) === 1 &&
-        (await page.locator('.hero__new-link').isVisible()),
-      'в hero одна основная CTA, а «Новинки» представлены компактной ссылкой',
+      (await page.locator('.hero__actions .hero__cta').count()) === 1 &&
+        normalize(await page.locator('.hero__cta').innerText()) === 'СМОТРЕТЬ КАТАЛОГ',
+      'в hero одна заметная кнопка «СМОТРЕТЬ КАТАЛОГ»',
     );
     check(
-      await page.locator('.hero__stats dt, .hero__stats dd').evaluateAll((nodes) =>
-        nodes.every((node) => getComputedStyle(node).whiteSpace === 'nowrap'),
-      ),
-      'метрики hero не переносят значения и подписи на новую строку',
+      await page.locator('.hero__stats, .hero__badge, .hero__stamp').count() === 0,
+      'в hero нет лишней статистики и декоративных бейджей',
     );
     const onOrderHomeCount = Math.min(4, onOrderSeed.length);
     if (onOrderHomeCount > 0) {

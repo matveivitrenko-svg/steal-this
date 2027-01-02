@@ -1,8 +1,6 @@
 import { useEffect, useMemo, type ReactNode } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import {
-  ArrowDown,
-  ArrowRight,
   ArrowUpRight,
   Asterisk,
   RefreshCw,
@@ -10,7 +8,6 @@ import {
 import { Header } from '../components/Header';
 import { Footer, ServiceStrip } from '../components/Footer';
 import { ProductCard } from '../components/ProductCard';
-import { useCurrency } from '../context/CurrencyContext';
 import { useStore } from '../context/StoreContext';
 import { usePageTitle } from '../hooks/usePageTitle';
 import { TELEGRAM_MANAGER_URL } from '../lib/contacts';
@@ -25,32 +22,6 @@ const MARQUEE_ITEMS = [
   'БЕСПЛАТНАЯ ДОСТАВКА ПО ВСЕМУ СНГ',
   'ВОЗВРАТ И ОБМЕН — 1 МЕСЯЦ',
 ];
-
-function RotatingBadge() {
-  return (
-    <div className="hero__badge" aria-hidden="true">
-      <svg viewBox="0 0 120 120">
-        <circle cx="60" cy="60" r="60" fill="#FF4B1F" />
-        <defs>
-          <path
-            id="hero-circle-path"
-            d="M 60,60 m -43,0 a 43,43 0 1,1 86,0 a 43,43 0 1,1 -86,0"
-          />
-        </defs>
-        <text className="hero__badge-text">
-          <textPath href="#hero-circle-path" startOffset="0">
-            STEAL THIS • ORIGINAL / REPLICA •
-          </textPath>
-        </text>
-        <g stroke="#111110" strokeWidth="4.4" strokeLinecap="round">
-          <path d="M60 47v26" />
-          <path d="M60 47v26" transform="rotate(60 60 60)" />
-          <path d="M60 47v26" transform="rotate(120 60 60)" />
-        </g>
-      </svg>
-    </div>
-  );
-}
 
 function ProductSkeleton() {
   return (
@@ -99,7 +70,6 @@ function SectionHead({
 
 export default function HomePage() {
   usePageTitle(null);
-  const { formatPrice } = useCurrency();
   const {
     products,
     loading,
@@ -107,7 +77,6 @@ export default function HomePage() {
     refreshStore,
     newestIds,
   } = useStore();
-  const navigate = useNavigate();
   const location = useLocation();
 
   useEffect(() => {
@@ -120,8 +89,7 @@ export default function HomePage() {
     return () => window.clearTimeout(timer);
   }, [location.hash, location.key]);
 
-  const heroProduct =
-    products.find((product) => product.slug === 'nike-air-force-1-07-white') ?? products[0];
+  const heroProduct = products.find((product) => product.isPopular) ?? products[0];
 
   const newest = useMemo(
     () =>
@@ -142,113 +110,81 @@ export default function HomePage() {
     [products],
   );
 
-  const openHeroProduct = () => {
-    if (!heroProduct) return;
-    navigate(`/product/${heroProduct.slug}`, { state: { backgroundLocation: location } });
-  };
-
   return (
     <div className="site">
       <Header />
       <main>
-        <section className="hero">
+        <section className="hero" aria-labelledby="home-hero-title">
           <div className="container hero__inner">
             <div className="hero__copy">
-              <p className="eyebrow hero__eyebrow">
-                <span className="eyebrow__pulse" aria-hidden="true" />
-                Concept store · СНГ · Drop 01
-              </p>
-              <h1 className="hero__title">
-                <span className="hero__line">
-                  <span>Хочешь</span>
-                </span>
-                <span className="hero__line">
-                  <span>
-                    это?
-                    <Asterisk className="hero__spark" size={52} strokeWidth={2.2} aria-hidden="true" />
-                  </span>
-                </span>
-                <span className="hero__line">
-                  <span className="hero__accent">Забирай.</span>
-                </span>
+              <h1 id="home-hero-title" className="hero__title">
+                <span>LESS TALK.</span>
+                <span className="hero__title-accent">BETTER FINDS.</span>
               </h1>
-              <p className="hero__lead">
-                Отбираем кроссовки, одежду и аксессуары, которые хочется присвоить. Оригинал и
-                реплики, проверка качества и доставка в любую часть СНГ за 1–14 дней — бесплатно
-                при покупке любого товара.
+              <p className="hero__description">
+                Кроссовки, одежда и аксессуары для своего стиля. Оригинал и реплики — выбор за вами.
               </p>
               <div className="hero__actions">
-                <Link to="/catalog" className="btn btn--dark btn--lg">
-                  Смотреть каталог
+                <Link to="/catalog" className="btn btn--lg hero__cta">
+                  СМОТРЕТЬ КАТАЛОГ
                   <ArrowUpRight size={19} aria-hidden="true" />
                 </Link>
-                <Link to="/#new" className="hero__new-link">
-                  Новинки
-                  <ArrowDown size={18} aria-hidden="true" />
-                </Link>
               </div>
-              <dl className="hero__stats">
-                <div>
-                  <dt>{loading ? '—' : products.length}</dt>
-                  <dd>{plural(products.length, ['вещь', 'вещи', 'вещей'])} в дропе</dd>
-                </div>
-                <div>
-                  <dt>1–14 дней</dt>
-                  <dd>доставка по СНГ</dd>
-                </div>
-                <div>
-                  <dt>1 месяц</dt>
-                  <dd>на возврат и обмен</dd>
-                </div>
-              </dl>
             </div>
 
-            <div className="hero__visual">
-              <div className="hero__frame">
-                {heroProduct ? (
-                  <img
-                    className="hero__img"
-                    src={heroProduct.mainImageFull}
-                    alt={`${heroProduct.name} — главное фото`}
-                    width={1600}
-                    height={2000}
-                    fetchPriority="high"
-                    decoding="async"
-                  />
-                ) : (
-                  <div className={`hero__frame-empty ${loading ? 'skeleton' : ''}`}>
-                    {!loading && <Asterisk size={64} strokeWidth={1.4} aria-hidden="true" />}
-                  </div>
-                )}
-                <span className="hero__stamp">DROP 01 / SS’26</span>
-                {heroProduct && (
-                  <button type="button" className="hero__product" onClick={openHeroProduct}>
-                    <span className="hero__product-main">
-                      <span className="hero__product-label">Главный герой дропа</span>
-                      <span className="hero__product-name">{heroProduct.name}</span>
-                    </span>
-                    <span className="hero__product-side">
-                      <span className="hero__product-price">{formatPrice(heroProduct.price)}</span>
-                      <span className="hero__product-arrow" aria-hidden="true">
-                        <ArrowUpRight size={20} />
-                      </span>
-                    </span>
-                  </button>
-                )}
-              </div>
-              <RotatingBadge />
-              {heroProduct && (
-                <div className="hero__under">
-                  <span>
-                    {String(heroProduct.images.length).padStart(2, '0')} фото в карточке
-                  </span>
-                  <button type="button" onClick={openHeroProduct}>
-                    Рассмотреть
-                    <ArrowRight size={15} aria-hidden="true" />
-                  </button>
-                </div>
+            <figure className="hero__visual">
+              {heroProduct ? (
+                <img
+                  className="hero__img"
+                  src={heroProduct.mainImageFull}
+                  alt={`${heroProduct.name} — фото товара из каталога`}
+                  width={1600}
+                  height={2000}
+                  loading="eager"
+                  fetchPriority="high"
+                  decoding="async"
+                />
+              ) : (
+                <div className={`hero__image-empty ${loading ? 'skeleton' : ''}`} aria-hidden="true" />
               )}
-            </div>
+            </figure>
+          </div>
+        </section>
+
+        <section id="popular" className="section section--popular">
+          <div className="container">
+            <SectionHead
+              index="01"
+              label="Популярное"
+              title={
+                <>
+                  Выбор, который говорит<span className="text-accent">.</span>
+                </>
+              }
+            />
+            {loading ? (
+              <div className="product-grid product-grid--home">
+                {[0, 1, 2, 3].map((item) => (
+                  <ProductSkeleton key={item} />
+                ))}
+              </div>
+            ) : popular.length > 0 ? (
+              <div className="product-grid product-grid--home">
+                {popular.map((product, index) => (
+                  <ProductCard
+                    key={product.id}
+                    product={product}
+                    isNew={newestIds.has(product.id)}
+                    index={index}
+                  />
+                ))}
+              </div>
+            ) : (
+              <div className="state-block state-block--soft">
+                <h3>Хиты уже выбирают</h3>
+                <p>Совсем скоро здесь появятся вещи, которые разбирают первыми.</p>
+              </div>
+            )}
           </div>
         </section>
 
@@ -270,7 +206,7 @@ export default function HomePage() {
         <section id="new" className="section section--new">
           <div className="container">
             <SectionHead
-              index="01"
+              index="02"
               label="Новинки"
               title={
                 <>
@@ -367,43 +303,6 @@ export default function HomePage() {
                 </div>
               </dl>
             </div>
-          </div>
-        </section>
-
-        <section id="popular" className="section section--popular">
-          <div className="container">
-            <SectionHead
-              index="02"
-              label="Популярное"
-              title={
-                <>
-                  Забирают чаще всего<span className="text-accent">.</span>
-                </>
-              }
-            />
-            {loading ? (
-              <div className="product-grid product-grid--home">
-                {[0, 1, 2, 3].map((item) => (
-                  <ProductSkeleton key={item} />
-                ))}
-              </div>
-            ) : popular.length > 0 ? (
-              <div className="product-grid product-grid--home">
-                {popular.map((product, index) => (
-                  <ProductCard
-                    key={product.id}
-                    product={product}
-                    isNew={newestIds.has(product.id)}
-                    index={index}
-                  />
-                ))}
-              </div>
-            ) : (
-              <div className="state-block state-block--soft">
-                <h3>Хиты уже выбирают</h3>
-                <p>Совсем скоро здесь появятся вещи, которые разбирают первыми.</p>
-              </div>
-            )}
           </div>
         </section>
 
